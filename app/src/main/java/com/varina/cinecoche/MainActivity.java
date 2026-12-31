@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
         video = new VLCVideoLayout(this);
         root.addView(video, match());
         buildControls();
-        buildWeb();
+        buildWeb(-1);
         panel = new FrameLayout(this);
         panel.setBackgroundColor(BG);
         panel.setClickable(true);
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
     // ---- Biblioteca (la misma página que ve el iPhone) --------------------------------------------
 
     @SuppressLint("SetJavaScriptEnabled")
-    private void buildWeb() {
+    private void buildWeb(int at) {
         web = new WebView(this);
         web.setBackgroundColor(BG);
         web.getSettings().setJavaScriptEnabled(true);
@@ -153,9 +153,19 @@ public class MainActivity extends Activity {
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame()) h.postDelayed(MainActivity.this::loadWeb, 700);   // el servicio aún está arrancando
             }
+            // Android puede cerrar el proceso de la página. Sin esto se cerraría la app entera, con la película puesta.
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                if (v != web) return true;
+                int i = root.indexOfChild(web);
+                root.removeView(web);
+                web.destroy();
+                buildWeb(i);
+                refresh();
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !"127.0.0.1".equals(r.getUrl().getHost()); }
         });
-        root.addView(web, match());
+        root.addView(web, at, match());
         h.postDelayed(this::loadWeb, 400);
     }
 
@@ -368,7 +378,9 @@ public class MainActivity extends Activity {
             () -> requestPermissions(Build.VERSION.SDK_INT >= 33
                 ? new String[]{RemoteService.wifiPermission(), android.Manifest.permission.POST_NOTIFICATIONS}
                 : new String[]{RemoteService.wifiPermission(), android.Manifest.permission.ACCESS_COARSE_LOCATION}, 1)));
-        l.addView(step("Volver sola a la película", "Si las niñas consiguen salir, la app se pone delante otra vez.", Settings.canDrawOverlays(this),
+        l.addView(step("Volver sola a la película", "Si las niñas consiguen salir, la app se pone delante otra vez."
+            + (Build.VERSION.SDK_INT >= 35 && !Settings.canDrawOverlays(this)
+                ? "\nSi Android no te deja activarlo: Ajustes > Aplicaciones > Cine Coche > ⋮ > «Permitir ajustes restringidos», y vuelve a intentarlo." : ""), Settings.canDrawOverlays(this),
             () -> open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me))));
         LinearLayout r = row();
         r.setPadding(0, dp(20), 0, 0);

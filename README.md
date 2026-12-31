@@ -21,3 +21,14 @@ Hace falta JDK 17 o posterior y el SDK de Android 36.
 
 Para poder instalar una versión nueva encima de la anterior hay que copiar la clave de firma a `firma/cinecoche.jks`.
 Esa clave no se sube al repositorio.
+
+## Instalar y usar
+
+1. Abre el APK en la tablet y permite instalar aplicaciones de ese origen.
+2. Elige un PIN y concede los tres permisos que pide la app. En Android 15, si «Mostrar sobre otras aplicaciones»
+   sale desactivado: Ajustes > Aplicaciones > Cine Coche > ⋮ > «Permitir ajustes restringidos».
+3. En «Conectar iPhone», escanea los dos códigos con la cámara del iPhone.
+4. Pon una película y toca «Bloquear». La primera vez acepta el aviso de Android para fijar la app.
+5. Para desbloquear: desde el iPhone, o en la tablet manteniendo 2 segundos el candado de arriba a la derecha y escribiendo el PIN.
+
+La wifi de la tablet tiene que estar encendida, aunque no haya ninguna red cerca.

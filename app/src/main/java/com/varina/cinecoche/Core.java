@@ -443,7 +443,7 @@ class Core {
 
     JSONObject libraryJson() throws JSONException {
         JSONArray a = new JSONArray();
-        JSONObject r = new JSONObject().put("lib", lib.version);
+        JSONObject r = new JSONObject().put("lib", lib.version).put("access", android.os.Environment.isExternalStorageManager());
         for (Library.Video v : lib.videos)
             a.put(new JSONObject().put("id", v.id).put("title", v.title).put("folder", v.folder).put("dur", v.dur)
                 .put("thumb", v.thumb).put("pos", prefs.getLong("pos_" + v.id, 0)));

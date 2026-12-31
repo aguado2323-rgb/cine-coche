@@ -167,7 +167,7 @@ function main(){
   const half=f?[]:vs.filter(v=>v.pos&&v.id!==S.id).slice(0,TAB?4:2);
   if(half.length)h+='<h2>Seguir viendo</h2><div class="grid">'+half.map(card).join('')+'</div>';
   let fo=null;vs.forEach(v=>{if(v.folder!==fo){h+=(fo!==null?'</div>':'')+`<h2>${esc(v.folder)}</h2><div class="grid">`;fo=v.folder}h+=card(v)});
-  h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
+  h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':L.access===false?'La app no tiene permiso para ver los vídeos. Dáselo en la tablet, en Ajustes > Acceso a los vídeos.':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
   h+='<div style="text-align:center;padding:26px 0"><button class="pill" data-c="rescan" data-say="Buscando vídeos nuevos">Buscar vídeos nuevos</button></div>';
   $('g').innerHTML=h;return}
  if(tab==='queue'){h=`<h2><span>A continuación</span>${S.queue.length?'<button class="pill" data-saveq aria-label="Guardar como lista">Guardar lista</button><button class="pill" data-c="q_clear">Vaciar</button>':''}</h2>`+
