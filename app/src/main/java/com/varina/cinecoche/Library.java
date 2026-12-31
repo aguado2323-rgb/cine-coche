@@ -1,0 +1,172 @@
+package com.varina.cinecoche;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.media.MediaMetadataRetriever;
+import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Busca los vídeos guardados en la tablet y prepara sus miniaturas. */
+class Library {
+    static final Set<String> EXT = new HashSet<>(Arrays.asList((
+        "3g2 3gp 3gp2 3gpp amv asf avi divx drc dv f4v flv gvi gxf h264 h265 hevc iso m1v m2t m2ts m2v m4v mkv mov "
+        + "mp2v mp4 mp4v mpe mpeg mpeg1 mpeg2 mpeg4 mpg mpv2 mts mtv mxf nsv nuv ogg ogm ogv ogx ps rec rm rmvb tod "
+        + "ts tts vob vro webm wm wmv wtv xesc").split(" ")));
+
+    static class Video {
+        String id, path, title, folder;
+        long size;
+        volatile long dur;
+        volatile boolean thumb;
+    }
+
+    private final Context ctx;
+    private final File thumbs;
+    private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "biblioteca");
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    volatile List<Video> videos = Collections.emptyList();
+    volatile Map<String, Video> byId = Collections.emptyMap();
+    /** Cambia cada vez que hay algo nuevo que enseñar. */
+    volatile int version = 1;
+    private volatile int scanNo;
+
+    Library(Context c) {
+        ctx = c;
+        thumbs = new File(c.getCacheDir(), "thumbs");
+        thumbs.mkdirs();
+    }
+
+    void rescan() {
+        final int no = ++scanNo;
+        exec.execute(() -> {
+            if (no != scanNo) return;
+            List<Video> out = new ArrayList<>();
+            StorageManager sm = ctx.getSystemService(StorageManager.class);
+            for (StorageVolume v : sm.getStorageVolumes()) {
+                File d = v.getDirectory();
+                if (d != null && Environment.MEDIA_MOUNTED.equals(v.getState())) walk(d, d, v.getDescription(ctx), out, 0);
+            }
+            Collections.sort(out, (a, b) -> {
+                int c = natural(a.folder, b.folder);
+                if (c == 0) c = natural(a.title, b.title);
+                return c != 0 ? c : a.path.compareTo(b.path);
+            });
+            Map<String, Video> m = new HashMap<>();
+            for (Video v : out) {
+                m.put(v.id, v);
+                File t = thumbFile(v.id), d = new File(thumbs, v.id + ".dur");
+                v.thumb = t.length() > 0;
+                if (d.exists()) try { v.dur = Long.parseLong(new String(java.nio.file.Files.readAllBytes(d.toPath()))); } catch (Exception e) { v.dur = 0; }
+            }
+            boolean same = out.size() == videos.size();
+            for (int i = 0; same && i < out.size(); i++) same = out.get(i).id.equals(videos.get(i).id);
+            byId = m;
+            videos = out;
+            if (!same) version++;
+            for (Video v : out) {
+                if (no != scanNo) return;
+                // Hay ficheros con los que Android se queda colgado: a los 30 s se pasa al siguiente.
+                Thread t = new Thread(() -> makeThumb(v), "miniatura");
+                t.setPriority(Thread.MIN_PRIORITY);
+                t.start();
+                try { t.join(30000); } catch (InterruptedException e) { return; }
+            }
+        });
+    }
+
+    private void walk(File root, File dir, String rootName, List<Video> out, int depth) {
+        File[] fs = dir.listFiles();
+        if (fs == null || depth > 12) return;
+        for (File f : fs) {
+            String n = f.getName();
+            if (n.startsWith(".")) continue;
+            if (f.isDirectory()) {
+                // Ni datos de otras apps ni los vídeos grabados con la cámara.
+                if (depth == 0 && (n.equalsIgnoreCase("Android") || n.equalsIgnoreCase("DCIM"))) continue;
+                walk(root, f, rootName, out, depth + 1);
+                continue;
+            }
+            int dot = n.lastIndexOf('.');
+            if (dot <= 0 || !EXT.contains(n.substring(dot + 1).toLowerCase(Locale.ROOT)) || f.length() == 0) continue;
+            Video v = new Video();
+            v.path = f.getAbsolutePath();
+            v.size = f.length();
+            v.id = Long.toHexString(hash(v.path + "|" + v.size));
+            v.title = clean(n.substring(0, dot));
+            v.folder = dir.equals(root) ? rootName : dir.getName();
+            out.add(v);
+        }
+    }
+
+    static String clean(String s) {
+        String t = s.replace('_', ' ');
+        if (t.indexOf(' ') < 0) t = t.replace('.', ' ');
+        t = t.replaceAll("(?i)[\\[(]?\\b(2160p|1080p|720p|480p|4k|uhd|bluray|bdrip|brrip|web-?dl|webrip|hdtv|dvdrip|x26[45]|h ?26[45]|hevc|xvid)\\b.*$", "");
+        t = t.replaceAll("\\s+", " ").replaceAll("[\\s\\-\\[(]+$", "").trim();
+        return t.isEmpty() ? s : t;
+    }
+
+    static long hash(String s) {
+        long h = 0xcbf29ce484222325L;
+        for (int i = 0; i < s.length(); i++) { h ^= s.charAt(i); h *= 0x100000001b3L; }
+        return h;
+    }
+
+    /** "Capítulo 2" antes que "Capítulo 10". */
+    static int natural(String a, String b) {
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            char x = a.charAt(i), y = b.charAt(j);
+            if (Character.isDigit(x) && Character.isDigit(y)) {
+                int si = i, sj = j;
+                while (i < a.length() && Character.isDigit(a.charAt(i))) i++;
+                while (j < b.length() && Character.isDigit(b.charAt(j))) j++;
+                int c = new java.math.BigInteger(a.substring(si, i)).compareTo(new java.math.BigInteger(b.substring(sj, j)));
+                if (c != 0) return c;
+            } else {
+                int c = Character.compare(Character.toLowerCase(x), Character.toLowerCase(y));
+                if (c != 0) return c;
+                i++; j++;
+            }
+        }
+        return (a.length() - i) - (b.length() - j);
+    }
+
+    File thumbFile(String id) { return new File(thumbs, id + ".jpg"); }
+
+    private void makeThumb(Video v) {
+        File f = thumbFile(v.id), d = new File(thumbs, v.id + ".dur");
+        if (f.exists() && d.exists()) return;
+        long dur = 0;
+        byte[] jpg = new byte[0];
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(v.path);
+            String s = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (s != null) dur = Long.parseLong(s);
+            Bitmap b = r.getScaledFrameAtTime(dur * 150, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 270);
+            if (b != null) {
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                b.compress(Bitmap.CompressFormat.JPEG, 80, o);
+                jpg = o.toByteArray();
+            }
+        } catch (Throwable e) {
+            // Formato que Android no conoce (VLC sí lo reproduce): se queda sin miniatura.
+        }
+        try { r.release(); } catch (Throwable ignored) { }
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(jpg); } catch (Exception ignored) { }
+        try (FileOutputStream o = new FileOutputStream(d)) { o.write(Long.toString(dur).getBytes()); } catch (Exception ignored) { }
+        v.dur = dur;
+        v.thumb = jpg.length > 0;
+        version++;
+    }
+}
