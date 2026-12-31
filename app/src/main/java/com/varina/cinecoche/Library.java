@@ -28,6 +28,7 @@ class Library {
 
     private final Context ctx;
     private final File thumbs;
+    private final ExecutorService thumbExec = Executors.newSingleThreadExecutor();
     private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "biblioteca");
         t.setPriority(Thread.MIN_PRIORITY);
@@ -38,9 +39,12 @@ class Library {
     /** Cambia cada vez que hay algo nuevo que enseñar. */
     volatile int version = 1;
     private volatile int scanNo;
+    /** Carpeta elegida para las películas, o null para buscar en toda la tablet. */
+    volatile String folder;
 
-    Library(Context c) {
+    Library(Context c, String folder) {
         ctx = c;
+        this.folder = folder;
         thumbs = new File(c.getCacheDir(), "thumbs");
         thumbs.mkdirs();
     }
@@ -50,11 +54,11 @@ class Library {
         exec.execute(() -> {
             if (no != scanNo) return;
             List<Video> out = new ArrayList<>();
-            StorageManager sm = ctx.getSystemService(StorageManager.class);
-            for (StorageVolume v : sm.getStorageVolumes()) {
-                File d = v.getDirectory();
-                if (d != null && Environment.MEDIA_MOUNTED.equals(v.getState())) walk(d, d, v.getDescription(ctx), out, 0);
-            }
+            String only = folder;
+            if (only != null) {
+                File d = new File(only);
+                walk(d, d, d.getName(), out, 1);
+            } else for (StorageVolume v : volumes()) walk(v.getDirectory(), v.getDirectory(), v.getDescription(ctx), out, 0);
             Collections.sort(out, (a, b) -> {
                 int c = natural(a.folder, b.folder);
                 if (c == 0) c = natural(a.title, b.title);
@@ -72,15 +76,88 @@ class Library {
             byId = m;
             videos = out;
             if (!same) version++;
-            for (Video v : out) {
-                if (no != scanNo) return;
-                // Hay ficheros con los que Android se queda colgado: a los 30 s se pasa al siguiente.
-                Thread t = new Thread(() -> makeThumb(v), "miniatura");
-                t.setPriority(Thread.MIN_PRIORITY);
-                t.start();
-                try { t.join(30000); } catch (InterruptedException e) { return; }
-            }
+            // Aparte, para que una miniatura lenta no retrase el cambio de carpeta.
+            thumbExec.execute(() -> {
+                for (Video v : out) {
+                    if (no != scanNo) return;
+                    // Hay ficheros con los que Android se queda colgado: a los 30 s se pasa al siguiente.
+                    Thread t = new Thread(() -> makeThumb(v), "miniatura");
+                    t.setPriority(Thread.MIN_PRIORITY);
+                    t.start();
+                    try { t.join(30000); } catch (InterruptedException e) { return; }
+                }
+            });
         });
+    }
+
+    void setFolder(String path) {
+        folder = path;
+        version++;
+        rescan();
+    }
+
+    private List<StorageVolume> volumes() {
+        List<StorageVolume> r = new ArrayList<>();
+        for (StorageVolume v : ctx.getSystemService(StorageManager.class).getStorageVolumes())
+            if (v.getDirectory() != null && Environment.MEDIA_MOUNTED.equals(v.getState())) r.add(v);
+        return r;
+    }
+
+    /** La carpeta, si existe y está dentro de la memoria de la tablet, de una tarjeta o de un USB. */
+    File allowed(String path) {
+        try {
+            File f = new File(path).getCanonicalFile();
+            for (StorageVolume v : volumes()) {
+                File r = v.getDirectory().getCanonicalFile();
+                if ((f.equals(r) || f.getPath().startsWith(r.getPath() + "/")) && f.isDirectory()) return f;
+            }
+        } catch (java.io.IOException | SecurityException ignored) { }
+        return null;
+    }
+
+    /** Contenido de una carpeta para el selector. Sin ruta, las memorias que hay. */
+    org.json.JSONObject browse(String path) throws org.json.JSONException {
+        org.json.JSONArray a = new org.json.JSONArray();
+        org.json.JSONObject o = new org.json.JSONObject();
+        File d = path == null ? null : allowed(path);
+        List<StorageVolume> vs = volumes();
+        if (d == null && vs.size() == 1) d = vs.get(0).getDirectory();
+        if (d == null) {
+            for (StorageVolume v : vs) a.put(dir(v.getDirectory(), v.getDescription(ctx)));
+            return o.put("name", "Memorias").put("dirs", a);
+        }
+        o.put("name", d.getName()).put("path", d.getPath()).put("videos", count(d, 0));
+        for (StorageVolume v : vs) if (v.getDirectory().equals(d)) {
+            o.put("root", true).put("name", v.getDescription(ctx));
+            if (vs.size() > 1) o.put("up", "");
+        }
+        if (!o.optBoolean("root")) o.put("up", d.getParent());
+        File[] fs = d.listFiles(f -> f.isDirectory() && !f.getName().startsWith("."));
+        if (fs != null) {
+            Arrays.sort(fs, (x, y) -> natural(x.getName(), y.getName()));
+            for (File f : fs) if (!(o.optBoolean("root") && f.getName().equals("Android"))) a.put(dir(f, f.getName()));
+        }
+        return o.put("dirs", a);
+    }
+
+    private org.json.JSONObject dir(File f, String name) throws org.json.JSONException {
+        return new org.json.JSONObject().put("name", name).put("path", f.getPath()).put("videos", count(f, 0));
+    }
+
+    private static boolean isVideo(String n) {
+        int dot = n.lastIndexOf('.');
+        return dot > 0 && n.charAt(0) != '.' && EXT.contains(n.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
+    private static int count(File d, int depth) {
+        File[] fs = depth > 12 ? null : d.listFiles();
+        int n = 0;
+        if (fs != null) for (File f : fs) {
+            if (f.getName().startsWith(".")) continue;
+            if (isVideo(f.getName()) && f.isFile()) n++;
+            else if (f.isDirectory()) n += count(f, depth + 1);
+        }
+        return n;
     }
 
     private void walk(File root, File dir, String rootName, List<Video> out, int depth) {
@@ -95,8 +172,8 @@ class Library {
                 walk(root, f, rootName, out, depth + 1);
                 continue;
             }
+            if (!isVideo(n) || f.length() == 0) continue;
             int dot = n.lastIndexOf('.');
-            if (dot <= 0 || !EXT.contains(n.substring(dot + 1).toLowerCase(Locale.ROOT)) || f.length() == 0) continue;
             Video v = new Video();
             v.path = f.getAbsolutePath();
             v.size = f.length();

@@ -3,9 +3,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Cine Coche"><meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-title" content="VMCinema"><meta name="theme-color" content="#101418">
 <link rel="apple-touch-icon" href="/icon.png"><link rel="icon" href="/icon.png">
-<title>Cine Coche</title>
+<title>VMCinema</title>
 <style>
 :root{--bg:#101418;--card:#1c2229;--up:#2b333c;--fg:#f2f4f6;--dim:#9aa5b1;--acc:#ffb020;--red:#ff6b5e}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
@@ -51,6 +51,7 @@ nav{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;background:#14
 nav button{flex:1;max-width:220px;height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:var(--dim)}
 nav button.on{color:var(--acc)}
 #q{width:100%;height:46px;border-radius:14px;border:0;background:var(--card);color:var(--fg);font:16px inherit;font-family:inherit;padding:0 16px;margin-bottom:6px;-webkit-user-select:text;user-select:text}
+#fo{display:flex;align-items:center;width:100%;min-height:46px;padding:0 4px}#fo svg{color:var(--dim);margin-right:10px;flex:none}#fo span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fo b{color:var(--acc);font-size:15px;margin-left:12px}
 #q::placeholder{color:var(--dim)}
 h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{flex:1}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:16px 12px}
@@ -78,13 +79,13 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
 @media(min-width:760px){.wrap{padding:0 28px}}
 </style></head><body>
 <div class="wrap">
-<header><h1>Cine Coche</h1>
+<header><h1>VMCinema</h1>
  <button class="pill tabOnly" data-ui="connect">Conectar iPhone</button>
  <button class="pill tabOnly" data-ui="setup">Ajustes</button>
  <button class="pill tabOnly" data-ui="exit">Salir</button>
  <button class="pill tabOnly acc" data-ui="lock"><svg><use href="#lk"/></svg>Bloquear</button>
  <span class="dim small phone" id="bat"></span></header>
-<div id="bad" class="off">Sin conexión con la tablet. Mira en Ajustes &gt; Wi-Fi que el iPhone esté en <b>DIRECT-tv-CineCoche</b>.</div>
+<div id="bad" class="off">Sin conexión con la tablet. Mira en Ajustes &gt; Wi-Fi que el iPhone esté en <b>DIRECT-tv-VMCinema</b>.</div>
 <div class="phone">
  <button id="lock"><svg><use id="lockI" href="#lk"/></svg><span id="lockT">Bloquear tablet</span></button>
  <div id="now">
@@ -136,7 +137,7 @@ async function poll(){const n=sent;try{const s=await get('/api/state');fails=0;i
 async function apply(s){
  if(errNo>=0&&s.errorNo!==errNo&&s.error&&!TAB)toast(s.error);errNo=s.errorNo;S=s;
  if(s.lib!==L.lib){L=await get('/api/library');V={};L.videos.forEach(v=>V[v.id]=v)}
- now();const k=[L.lib,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext].join('|');if(k!==shot){shot=k;main()}}
+ now();const k=[L.lib,L.folderPath,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext].join('|');if(k!==shot){shot=k;main()}}
 const th=(v,bar)=>{const p=v&&v.dur&&v.pos?v.pos/v.dur*100:0;return `<b>${v?esc(v.title[0].toUpperCase()):''}</b>`+(v&&v.thumb?`<img loading="lazy" alt="" src="/api/thumb?id=${v.id}&k=${K}">`:'')+(bar&&p?`<i style="width:${p}%"></i>`:'')};
 let thId;
 function now(){
@@ -155,19 +156,20 @@ function now(){
  $('qn').textContent='Cola'+(S.queue.length?' ('+S.queue.length+')':'')}
 function fill(i){const e=$(i);e.style.setProperty('--p',(e.value/e.max*100)+'%')}
 const card=v=>`<button data-v="${v.id}" class="${v.id===S.id?'cur':''}"><div class="th">${th(v,1)}</div><div class="tt">${esc(v.title)}</div><div class="dim small">${long(v.dur)}</div></button>`;
-const row=(id,i,n,kind)=>{const v=V[id];return `<div class="li"><button class="go" data-r="${kind}" data-i="${i}" data-id="${id}"><div class="th">${th(v)}</div><div class="tx"><div class="tt">${v?esc(v.title):'Ya no está en la tablet'}</div><div class="dim small">${v?long(v.dur):''}</div></div></button>
+const row=(id,i,n,kind)=>{const v=V[id];return `<div class="li"><button class="go" data-r="${kind}" data-i="${i}" data-id="${id}"><div class="th">${th(v)}</div><div class="tx"><div class="tt">${v?esc(v.title):L.folder?'No está en la carpeta elegida':'Ya no está en la tablet'}</div><div class="dim small">${v?long(v.dur):''}</div></div></button>
  <button class="ib" aria-label="Subir" data-mv="${kind}" data-i="${i}" data-to="${i-1}" data-id="${id}" ${i?'':'disabled'}>${ico('up')}</button><button class="ib" aria-label="Bajar" data-mv="${kind}" data-i="${i}" data-to="${i+1}" data-id="${id}" ${i<n-1?'':'disabled'}>${ico('dn')}</button><button class="ib" aria-label="Quitar" data-rm="${kind}" data-i="${i}" data-id="${id}">${ico('cl')}</button></div>`};
 function main(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
  let h='';
  if(tab==='lib'){
-  if(!$('q')){$('m').innerHTML='<input id="q" type="search" placeholder="Buscar" autocomplete="off"><div id="g"></div>';$('q').value=find;$('q').oninput=e=>{find=e.target.value;main()}}
+  if(!$('q')){$('m').innerHTML='<input id="q" type="search" placeholder="Buscar" autocomplete="off"><button id="fo"></button><div id="g"></div>';$('q').value=find;$('q').oninput=e=>{find=e.target.value;main()}}
+  $('fo').innerHTML=ico('ls')+`<span>${L.folder?esc(L.folder):'Toda la tablet'}</span><b>Cambiar carpeta</b>`;
   const nz=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),f=nz(find.trim());
   const vs=L.videos.filter(v=>!f||nz(v.title+' '+v.folder).includes(f));
   const half=f?[]:vs.filter(v=>v.pos&&v.id!==S.id).slice(0,TAB?4:2);
   if(half.length)h+='<h2>Seguir viendo</h2><div class="grid">'+half.map(card).join('')+'</div>';
   let fo=null;vs.forEach(v=>{if(v.folder!==fo){h+=(fo!==null?'</div>':'')+`<h2>${esc(v.folder)}</h2><div class="grid">`;fo=v.folder}h+=card(v)});
-  h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':L.access===false?'La app no tiene permiso para ver los vídeos. Dáselo en la tablet, en Ajustes > Acceso a los vídeos.':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
+  h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':L.access===false?'La app no tiene permiso para ver los vídeos. Dáselo en la tablet, en Ajustes > Acceso a los vídeos.':L.folder&&!L.folderOk?'La carpeta elegida ya no está en la tablet. Elige otra con «Cambiar carpeta».':L.folder?'No hay vídeos en esta carpeta. Elige otra con «Cambiar carpeta».':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
   h+='<div style="text-align:center;padding:26px 0"><button class="pill" data-c="rescan" data-say="Buscando vídeos nuevos">Buscar vídeos nuevos</button></div>';
   $('g').innerHTML=h;return}
  if(tab==='queue'){h=`<h2><span>A continuación</span>${S.queue.length?'<button class="pill" data-saveq aria-label="Guardar como lista">Guardar lista</button><button class="pill" data-c="q_clear">Vaciar</button>':''}</h2>`+
@@ -183,7 +185,7 @@ function main(){
  $('m').innerHTML=h}
 // Hojas
 let acts=[];
-function sheet(t,items){acts=items.map(x=>x.f);$('sb').innerHTML=(t?`<h3>${esc(t)}</h3>`:'')+items.map((x,i)=>x.p?`<p class="dim small">${esc(x.p)}</p>`:`<button class="o ${x.k||''}" data-a="${i}">${esc(x.t)}</button>`).join('');$('sh').classList.remove('off')}
+function sheet(t,items){acts=items.map(x=>x.f);$('sb').innerHTML=(t?`<h3>${esc(t)}</h3>`:'')+items.map((x,i)=>x.p?`<p class="dim small">${esc(x.p)}</p>`:`<button class="o ${x.k||''}" data-a="${i}">${x.s?`<span>${esc(x.t)}<div class="dim small" style="font-weight:400">${x.s}</div></span>`:esc(x.t)}</button>`).join('');$('sh').classList.remove('off')}
 const shut=()=>{$('sh').classList.add('off');acts=[]};
 function ask(t,val,ok){$('sb').innerHTML=`<h3>${esc(t)}</h3><input maxlength="60" value="${esc(val)}" id="nm"><button class="o acc" style="justify-content:center">Guardar</button>`;acts=[];$('sh').classList.remove('off');
  const go=()=>{const v=$('nm').value.trim();if(!v)return;shut();ok(v)};$('sb').lastChild.onclick=go;$('nm').onkeydown=e=>{if(e.key==='Enter')go()};$('nm').focus()}
@@ -192,10 +194,20 @@ function film(v){const it=[];
  else it.push({t:'Ver ahora',k:'acc',f:()=>cmd('play',{id:v.id,from:0})});
  it.push({t:'Poner después',f:()=>cmd('q_next',{id:v.id},'Irá justo después')},{t:'Añadir al final de la cola',f:()=>cmd('q_add',{id:v.id},'Añadida a la cola')},{t:'Añadir a una lista…',f:()=>toList(v)});sheet(v.title,it)}
 function toList(v){sheet('Añadir a una lista',[...L.lists.map(p=>({t:p.name,f:()=>cmd('l_add',{list:p.id,id:v.id},'Añadida a '+p.name)})),{t:'Nueva lista…',k:L.lists.length?'':'acc',f:()=>ask('Nombre de la lista','',n=>cmd('l_new',{name:n,id:v.id},'Lista creada'))}])}
+// Elegir la carpeta de las películas
+async function folders(path){let d;try{d=await get('/api/dirs'+(path?'?path='+encodeURIComponent(path):''))}catch(e){return toast('No llega a la tablet. Prueba otra vez')}
+ const n=c=>c===1?'1 vídeo':(c||'Sin')+' vídeos',it=[];
+ if(d.path&&!d.root)it.push({t:'Usar esta carpeta ('+n(d.videos)+')',k:'acc',f:()=>cmd('folder',{path:d.path},'Carpeta elegida: '+d.name)});
+ else it.push({t:'Usar toda la tablet',k:L.folder?'':'on',f:()=>cmd('folder',{},'Buscando en toda la tablet')});
+ if('up'in d)it.push({t:'‹ Volver atrás',f:()=>folders(d.up)});
+ if(d.dirs.length)it.push({p:'Carpetas'});
+ [...d.dirs].sort((a,b)=>!a.videos-!b.videos).forEach(x=>it.push({t:x.name,s:n(x.videos),k:x.path===L.folderPath?'on':'',f:()=>folders(x.path)}));
+ sheet(d.root||!d.path?'¿Dónde están las películas?':d.name,it);$('sb').scrollTop=0}
 function listMenu(p){sheet(p.name,[{t:'Añadir a la cola',f:()=>cmd('l_queue',{list:p.id},'Añadida a la cola')},{t:'Cambiar nombre',f:()=>ask('Nombre de la lista',p.name,n=>cmd('l_name',{list:p.id,name:n}))},
  {t:'Borrar lista',k:'red',f:()=>sheet('¿Borrar la lista «'+p.name+'»? Los vídeos no se borran.',[{t:'Borrar lista',k:'red',f:()=>cmd('l_drop',{list:p.id})},{t:'Cancelar',f:()=>{}}])}])}
 $('sh').onclick=e=>{if(e.target===$('sh'))return shut();const b=e.target.closest('[data-a]');if(b){const f=acts[b.dataset.a];shut();f&&f()}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#sh'))return;const d=b.dataset;
+ if(b.id==='fo')return folders();
  if(d.ui)return cmd('ui',{v:d.ui});
  if(d.t){tab=d.t;openList=null;shot='';if(tab!=='lib')$('m').innerHTML='';main();return}
  if(d.v)return film(V[d.v]);

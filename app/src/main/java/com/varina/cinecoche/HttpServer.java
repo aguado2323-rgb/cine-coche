@@ -65,7 +65,7 @@ class HttpServer {
         if (path.equals("/icon.png")) { send(out, 200, "image/png", asset("icon.png"), true); return; }
         if (k == null || !java.security.MessageDigest.isEqual(k.getBytes(), core.token.getBytes())) {
             send(out, 403, "text/html; charset=utf-8", ("<meta name=viewport content='width=device-width'><body style='font:18px -apple-system,sans-serif;"
-                + "background:#101418;color:#eee;padding:15vh 24px;text-align:center'><h2>Cine Coche</h2>Escanea el código QR que sale en la tablet, en «Conectar iPhone».")
+                + "background:#101418;color:#eee;padding:15vh 24px;text-align:center'><h2>VMCinema</h2>Escanea el código QR que sale en la tablet, en «Conectar iPhone».")
                 .getBytes(StandardCharsets.UTF_8), false);
             return;
         }
@@ -73,6 +73,7 @@ class HttpServer {
             case "/": send(out, 200, "text/html; charset=utf-8", asset("mando.html"), false); break;
             case "/api/state": json(out, onMain(core::stateJson)); break;
             case "/api/library": json(out, onMain(core::libraryJson)); break;
+            case "/api/dirs": json(out, core.lib.browse(u.getQueryParameter("path"))); break;
             case "/api/thumb": {
                 Library.Video v = core.lib.byId.get(String.valueOf(u.getQueryParameter("id")));
                 File f = v == null ? null : core.lib.thumbFile(v.id);

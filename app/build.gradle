@@ -7,8 +7,8 @@ android {
         applicationId "com.varina.cinecoche"
         minSdk 30
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
     }
     // La clave no está en el repositorio. Sin ella se compila con la de depuración,
     // pero Android no deja actualizar encima de una app firmada con otra clave.

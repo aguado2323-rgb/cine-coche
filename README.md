@@ -1,14 +1,14 @@
-# Cine Coche
+# VMCinema
 
 Reproductor de vídeo para una tablet Android que va en el coche. Usa el motor de VLC (libVLC), se puede bloquear
 la pantalla y se maneja desde el navegador de un iPhone, sin internet y sin instalar nada en el teléfono.
 
 ## Cómo está hecho
 
-- `Library`: busca los vídeos en la memoria de la tablet y prepara las miniaturas. No incluye la carpeta de la cámara (`DCIM`).
+- `Library`: busca los vídeos en la memoria de la tablet y prepara las miniaturas. Busca en toda la tablet, menos en la cámara (`DCIM`), o solo en la carpeta que se elija.
 - `Core`: reproductor, cola, listas, bloqueo y órdenes del mando.
 - `MainActivity`, `LockView`, `PinPad`: pantalla de la tablet.
-- `RemoteService`: crea la wifi propia de la tablet (Wi-Fi Direct, red `DIRECT-tv-CineCoche`) y mantiene vivo el mando.
+- `RemoteService`: crea la wifi propia de la tablet (Wi-Fi Direct, red `DIRECT-tv-VMCinema`) y mantiene vivo el mando.
 - `HttpServer`: sirve `assets/mando.html` en el puerto 8080. Exige la clave que va en el código QR.
 - `assets/mando.html`: el mando del iPhone y también la biblioteca de la tablet (`?tablet=1`).
 
@@ -26,9 +26,10 @@ Esa clave no se sube al repositorio.
 
 1. Abre el APK en la tablet y permite instalar aplicaciones de ese origen.
 2. Elige un PIN y concede los tres permisos que pide la app. En Android 15, si «Mostrar sobre otras aplicaciones»
-   sale desactivado: Ajustes > Aplicaciones > Cine Coche > ⋮ > «Permitir ajustes restringidos».
-3. En «Conectar iPhone», escanea los dos códigos con la cámara del iPhone.
-4. Pon una película y toca «Bloquear». La primera vez acepta el aviso de Android para fijar la app.
-5. Para desbloquear: desde el iPhone, o en la tablet manteniendo 2 segundos el candado de arriba a la derecha y escribiendo el PIN.
+   sale desactivado: Ajustes > Aplicaciones > VMCinema > ⋮ > «Permitir ajustes restringidos».
+3. En «Películas», toca «Cambiar carpeta» si quieres cargar solo las de una carpeta concreta.
+4. En «Conectar iPhone», escanea los dos códigos con la cámara del iPhone.
+5. Pon una película y toca «Bloquear». La primera vez acepta el aviso de Android para fijar la app.
+6. Para desbloquear: desde el iPhone, o en la tablet manteniendo 2 segundos el candado de arriba a la derecha y escribiendo el PIN.
 
 La wifi de la tablet tiene que estar encendida, aunque no haya ninguna red cerca.

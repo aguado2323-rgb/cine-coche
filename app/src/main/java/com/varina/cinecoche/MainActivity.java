@@ -380,8 +380,11 @@ public class MainActivity extends Activity {
                 : new String[]{RemoteService.wifiPermission(), android.Manifest.permission.ACCESS_COARSE_LOCATION}, 1)));
         l.addView(step("Volver sola a la película", "Si las niñas consiguen salir, la app se pone delante otra vez."
             + (Build.VERSION.SDK_INT >= 35 && !Settings.canDrawOverlays(this)
-                ? "\nSi Android no te deja activarlo: Ajustes > Aplicaciones > Cine Coche > ⋮ > «Permitir ajustes restringidos», y vuelve a intentarlo." : ""), Settings.canDrawOverlays(this),
+                ? "\nSi Android no te deja activarlo: Ajustes > Aplicaciones > VMCinema > ⋮ > «Permitir ajustes restringidos», y vuelve a intentarlo." : ""), Settings.canDrawOverlays(this),
             () -> open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, me))));
+        String f = core.lib.folder;
+        l.addView(step("Carpeta de las películas", f == null ? "Ahora busca en toda la tablet." : f.replace("/storage/emulated/0", "Memoria interna"),
+            "Elegir carpeta", () -> { showLibrary = true; closePanel(); refresh(); web.evaluateJavascript("folders()", null); }));
         LinearLayout r = row();
         r.setPadding(0, dp(20), 0, 0);
         r.addView(button("Listo", true, v -> closePanel()));
@@ -391,7 +394,7 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    private void open(Intent i) { try { startActivity(i); } catch (Exception e) { toast("Actívalo en Ajustes > Aplicaciones > Cine Coche"); } }
+    private void open(Intent i) { try { startActivity(i); } catch (Exception e) { toast("Actívalo en Ajustes > Aplicaciones > VMCinema"); } }
 
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
         if (RemoteService.instance != null) RemoteService.instance.checkWifi();
@@ -400,7 +403,9 @@ public class MainActivity extends Activity {
         if (panelName.equals("setup")) openPanel("setup");
     }
 
-    private View step(String name, String why, boolean ok, Runnable act) {
+    private View step(String name, String why, boolean ok, Runnable act) { return step(name, why, ok ? null : "Permitir", act); }
+
+    private View step(String name, String why, String action, Runnable act) {
         LinearLayout r = row();
         r.setPadding(dp(20), dp(16), dp(20), dp(16));
         r.setBackground(round(CARD, 16));
@@ -409,7 +414,7 @@ public class MainActivity extends Activity {
         c.addView(text(name, 18, FG));
         c.addView(text(why, 14, DIM));
         r.addView(c, new LinearLayout.LayoutParams(0, -2, 1));
-        if (ok) r.addView(text("✓ Hecho", 16, 0xFF6FD08C)); else r.addView(button("Permitir", true, v -> act.run()));
+        if (action == null) r.addView(text("✓ Hecho", 16, 0xFF6FD08C)); else r.addView(button(action, !action.startsWith("Elegir"), v -> act.run()));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, dp(10), 0, 0);
         r.setLayoutParams(lp);

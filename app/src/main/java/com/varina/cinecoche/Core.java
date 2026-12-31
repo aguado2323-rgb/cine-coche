@@ -57,7 +57,7 @@ class Core {
     Core(Context c) {
         ctx = c;
         prefs = c.getSharedPreferences("cine", Context.MODE_PRIVATE);
-        lib = new Library(c);
+        lib = new Library(c, prefs.getString("folder", null));
         audio = c.getSystemService(AudioManager.class);
         String t = prefs.getString("token", null);
         if (t == null) prefs.edit().putString("token", t = random(16)).apply();
@@ -393,6 +393,14 @@ class Core {
             case "l_move": if (p != null) { move(p.items, at, to, id); saveLists(); } break;
             case "l_play": if (p != null) playList(p, Math.max(0, at), "1".equals(q.get("shuffle"))); break;
             case "l_queue": if (p != null) for (String s : p.items) if (lib.byId.containsKey(s)) queue.add(s); break;
+            case "folder": {   // sin ruta: toda la tablet
+                String path = q.get("path");
+                File f = path == null ? null : lib.allowed(path);
+                if (path != null && f == null) { fail("No se puede usar esa carpeta"); break; }
+                prefs.edit().putString("folder", f == null ? null : f.getPath()).apply();
+                lib.setFolder(f == null ? null : f.getPath());
+                break;
+            }
             case "rescan": lib.rescan(); break;
             // Solo desde la propia tablet; ver HttpServer.
             case "ui": if (activity != null) activity.openPanel(q.getOrDefault("v", "")); break;
@@ -444,6 +452,8 @@ class Core {
     JSONObject libraryJson() throws JSONException {
         JSONArray a = new JSONArray();
         JSONObject r = new JSONObject().put("lib", lib.version).put("access", android.os.Environment.isExternalStorageManager());
+        String folder = lib.folder;
+        if (folder != null) r.put("folder", new File(folder).getName()).put("folderPath", folder).put("folderOk", new File(folder).isDirectory());
         for (Library.Video v : lib.videos)
             a.put(new JSONObject().put("id", v.id).put("title", v.title).put("folder", v.folder).put("dur", v.dur)
                 .put("thumb", v.thumb).put("pos", prefs.getLong("pos_" + v.id, 0)));

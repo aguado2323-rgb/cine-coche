@@ -13,7 +13,7 @@ import java.util.*;
 
 /** Mantiene vivos el mando y la wifi propia de la tablet (Wi-Fi Direct, no necesita internet). */
 public class RemoteService extends Service {
-    static final String SSID = "DIRECT-tv-CineCoche";
+    static final String SSID = "DIRECT-tv-VMCinema";
     /** ok | wifi_off | permission | unsupported | starting | error */
     static volatile String wifiState = "starting";
     static volatile String ownIp;
@@ -60,7 +60,7 @@ public class RemoteService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("mando", "Mando a distancia", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, "mando").setSmallIcon(R.drawable.ic_play)
-            .setContentTitle("Cine Coche").setContentText("El mando del iPhone está disponible")
+            .setContentTitle("VMCinema").setContentText("El mando del iPhone está disponible")
             .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build();
         startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
 
