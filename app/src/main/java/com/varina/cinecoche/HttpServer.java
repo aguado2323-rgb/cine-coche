@@ -32,19 +32,23 @@ class HttpServer {
         t.start();
     }
 
-    void stop() { try { ss.close(); } catch (IOException ignored) { } pool.shutdownNow(); }
+    void stop() { closed = true; try { ss.close(); } catch (IOException ignored) { } pool.shutdownNow(); }
 
     private void serve(Socket s) {
         try (Socket sock = s) {
             sock.setSoTimeout(10000);
             InputStream in = new BufferedInputStream(sock.getInputStream());
             String[] req = line(in).split(" ");
-            int len = 0;
+            long len = 0;
             int headerBytes = 0;
             for (String h; !(h = line(in)).isEmpty(); ) {
                 headerBytes += h.length();
                 if (headerBytes > 32768) throw new IOException("Cabeceras demasiado grandes");
-                if (h.toLowerCase(Locale.ROOT).startsWith("content-length:")) len = Integer.parseInt(h.substring(15).trim());
+                if (h.toLowerCase(Locale.ROOT).startsWith("content-length:")) len = Long.parseLong(h.substring(15).trim());
+            }
+            if (req.length >= 2 && req[0].equals("POST") && req[1].startsWith("/api/upload?")) {
+                receive(Uri.parse("http://x" + req[1]), len, in, sock.getOutputStream());
+                return;
             }
             if (len < 0 || len > 65536) throw new IOException("Petición demasiado grande");
             for (int i = 0; i < Math.min(len, 65536); i++) if (in.read() < 0) break;
@@ -53,6 +57,45 @@ class HttpServer {
             handle(req[0], Uri.parse("http://x" + req[1]), sock.getInetAddress().isLoopbackAddress(), out);
             out.flush();
         } catch (Exception ignored) { }
+    }
+
+    private final java.util.concurrent.atomic.AtomicBoolean uploading = new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile boolean closed;
+
+    private void receive(Uri uri, long size, InputStream in, OutputStream out) throws Exception {
+        String key = uri.getQueryParameter("k");
+        if (key == null || !java.security.MessageDigest.isEqual(key.getBytes(StandardCharsets.UTF_8), core.token.getBytes(StandardCharsets.UTF_8))) {
+            send(out,403,"text/plain",new byte[0],false); return;
+        }
+        String name = uri.getQueryParameter("name");
+        if (!Transfer.valid(name,size,Library.EXT)) { send(out,400,"text/plain",new byte[0],false); return; }
+        if (!uploading.compareAndSet(false,true)) { send(out,409,"text/plain",new byte[0],false); return; }
+        File tmp = null;
+        try {
+            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES),"VMCinema");
+            if (!android.os.Environment.isExternalStorageManager() || !dir.equals(dir.getCanonicalFile()) ||
+                (!dir.isDirectory() && !dir.mkdirs())) { send(out,403,"text/plain",new byte[0],false); return; }
+            File target = new File(dir,name);
+            if (target.exists()) { send(out,409,"text/plain",new byte[0],false); return; }
+            if (dir.getUsableSpace() < size + 256L*1024*1024) { send(out,507,"text/plain",new byte[0],false); return; }
+            tmp = File.createTempFile(".incoming-", ".part", dir);
+            try (OutputStream file = new BufferedOutputStream(new FileOutputStream(tmp))) {
+                Transfer.copy(in,file,size,()->closed);
+            }
+            android.media.MediaMetadataRetriever meta = new android.media.MediaMetadataRetriever();
+            try {
+                meta.setDataSource(tmp.getPath());
+                if (!"yes".equals(meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))) throw new IOException();
+            } catch (Exception e) { send(out,422,"text/plain",new byte[0],false); return; }
+            finally { meta.release(); }
+            if (closed) return;
+            java.nio.file.Files.move(tmp.toPath(),target.toPath());
+            core.main.post(core.lib::rescan);
+            json(out,new JSONObject().put("saved",true));
+        } finally {
+            if (tmp != null && tmp.exists()) tmp.delete();
+            uploading.set(false);
+        }
     }
 
     private static String line(InputStream in) throws IOException {

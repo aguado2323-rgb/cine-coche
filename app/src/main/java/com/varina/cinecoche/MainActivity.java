@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         startForegroundService(new Intent(this, RemoteService.class));
+        if (RemoteService.instance == null || RemoteService.instance.isEnding()) loadWeb();
         core.attach(this, video);
         applyBrightness();
         core.lib.rescan();

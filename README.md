@@ -76,3 +76,9 @@ Pruebas del ciclo de vida del mando: `node --test tests/mando-lifecycle.test.cjs
 - La selección se muestra antes de sustituir la cola existente; al confirmarla empieza el primer vídeo. La selección se detiene al acabarse la cola (sin modificar las preferencias normales de repetición y continuación). El mando sigue activo.
 - La duración de la cola se muestra como estimación de los vídeos pendientes. Se indican los que aún no tienen duración calculada.
 - Las pruebas del mando, selector de duración y política de sesión forman parte del workflow de compilación Android.
+
+## 1.5 · Enviar desde el iPhone
+
+En Películas, pulsa Enviar vídeo a la tablet y mantén Safari abierto hasta la confirmación. Usa la red propia de la tablet. El envío local por HTTP usa la clave del mando. Se acepta un vídeo a la vez de hasta 8 GiB, con 256 MiB de margen libre. Se guarda en Movies/VMCinema sin sustituir archivos. Si estás viendo otra carpeta, selecciona Toda la tablet. Android debe reconocer la pista de vídeo. Una interrupción requiere reiniciar el envío.
+
+La biblioteca permite ordenar por fecha de modificación y filtrar vídeos de hasta 15 minutos. Viaje y tablet permite limitar el volumen del mando. Los controles externos de Android pueden cambiar el volumen fuera de VMCinema.

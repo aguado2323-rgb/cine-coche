@@ -21,7 +21,7 @@ class Library {
 
     static class Video {
         String id, path, title, folder;
-        long size;
+        long size, modified;
         volatile long dur;
         volatile boolean thumb;
     }
@@ -72,6 +72,7 @@ class Library {
             preserveIds(out);
             Map<String, Video> m = new HashMap<>();
             for (Video v : out) {
+                v.modified = new File(v.path).lastModified();
                 m.put(v.id, v);
                 File t = thumbFile(v.id), d = new File(thumbs, v.id + ".dur");
                 v.thumb = t.length() > 0;

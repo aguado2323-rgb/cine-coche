@@ -49,6 +49,13 @@ class Core {
     boolean autoNext;
     String error = "";
     int errorNo;
+    private int volumeLimit() {
+        return Math.min(audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), prefs.getInt("volumeLimit", Integer.MAX_VALUE));
+    }
+    private void applyLimit() {
+        if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) > volumeLimit())
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, volumeLimit(), 0);
+    }
     int brightness; // -1: ajuste del sistema; 5–100: brillo de VMCinema
     private int unmutedVolume = 1;
     private long timerDeadline;
@@ -324,6 +331,7 @@ class Core {
         if (wantPlay && !takeFocus()) { opened = false; return; }
         if (!wantPlay) mp.setVolume(0);
         else mp.setVolume(100);
+        applyLimit();
         mp.play();
     }
 
@@ -568,11 +576,17 @@ class Core {
                 prefs.edit().putInt("brightness", brightness).apply();
                 if (activity != null) activity.applyBrightness();
                 break;
+            case "limit":
+                int limit = i(q.get("v"), -1);
+                if (limit < 0) prefs.edit().remove("volumeLimit").apply();
+                else prefs.edit().putInt("volumeLimit", Math.min(limit,audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))).apply();
+                applyLimit();
+                break;
             case "mute":
                 int volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
                 if (volume > 0) unmutedVolume = volume;
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume == 0 ?
-                    Math.min(unmutedVolume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) : 0, 0);
+                    Math.min(unmutedVolume, volumeLimit()) : 0, 0);
                 break;
             case "timer":
                 setTimer(i(q.get("minutes"), 0));
@@ -593,7 +607,7 @@ class Core {
             case "unlock": if (activity != null) activity.unlockHere(); else setLocked(false); break;
             case "volume":
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(i(q.get("v"), 5),
-                    audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))), 0);
+                    volumeLimit())), 0);
                 break;
             case "audio": if (opened) mp.setAudioTrack(restoredAudio = i(q.get("t"), -1)); break;
             case "subs": if (opened) mp.setSpuTrack(restoredSubs = i(q.get("t"), -1)); break;
@@ -694,7 +708,7 @@ class Core {
         o.put("lib", lib.version).put("locked", locked).put("visible", activity != null)
             .put("canReturnToVideo", activity != null && activity.canReturnToVideo())
             .put("vol", audio.getStreamVolume(AudioManager.STREAM_MUSIC))
-            .put("volMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+            .put("volMax", volumeLimit()).put("systemMax",audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             .put("repeat", repeat).put("autoNext", autoNext).put("error", error).put("errorNo", errorNo)
             .put("queue", new JSONArray(queue))
             .put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
@@ -735,7 +749,7 @@ class Core {
         for (Library.Video v : lib.videos)
             a.put(new JSONObject().put("id", v.id).put("title", v.title).put("group", Long.toHexString(Library.hash(folder(v)))).put("folder", v.folder).put("dur", v.dur)
                 .put("thumb", v.thumb).put("pos", prefs.getLong("pos_" + v.id, 0))
-                .put("favorite", favorites.contains(v.id)).put("recent", recent.indexOf(v.id)));
+                .put("modified", v.modified).put("favorite", favorites.contains(v.id)).put("recent", recent.indexOf(v.id)));
         return r.put("videos", a).put("lists", listsJson());
     }
 }

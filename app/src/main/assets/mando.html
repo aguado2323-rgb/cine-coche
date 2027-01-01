@@ -99,6 +99,11 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
 .tab .grid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}
 .tab #sh{align-items:center}.tab #sb{border-radius:26px;max-height:92vh}
 @media(min-width:760px){.wrap{padding:0 28px}}
+#transfer{background:var(--card);border-radius:18px;padding:14px;margin-bottom:14px}
+#transfer label{margin:0;cursor:pointer}#transfer p{margin-top:8px;overflow-wrap:anywhere}#uploadBar{width:100%;accent-color:var(--acc)}
+.grid .th img{transition:opacity .2s}.grid .th{box-shadow:0 6px 16px #0003}
+.grid .th em{position:absolute;bottom:8px;right:8px;padding:3px 7px;background:#000b;color:white;border-radius:6px;font-size:12px;font-style:normal}
+@media(max-width:380px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ctl button{width:46px;height:46px}.ctl .pp{width:62px;height:62px}}
 </style></head><body>
 <div class="wrap">
 <header><h1>VMCinema</h1>
@@ -132,7 +137,7 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
  </div>
 </div>
 <button class="pill tabOnly off" style="margin:0 0 12px" data-ui="video" id="back"><svg><use href="#pl"/></svg><span></span></button>
-<button class="pill acc" id="tripPlan">Preparar un viaje</button><main id="m"></main></div>
+<button class="pill acc" id="tripPlan">Preparar un viaje</button><div class="phone off" id="transfer"><label class="pill" for="sendVideo">Enviar vídeo a la tablet</label><input hidden type="file" id="sendVideo" accept="video/*,.mkv,.avi"><p class="small dim" id="transferStatus" role="status">Destino · Movies/VMCinema</p><progress class="off" id="uploadBar" max="100"></progress><button id="cancelUpload" class="pill off">Cancelar envío</button></div><main id="m"></main></div>
 <nav><button class="phone" data-t="remote"><svg><use href="#ct"/></svg>Mando</button><button data-t="lib"><svg><use href="#fi"/></svg>Películas</button><button data-t="queue"><svg><use href="#qu"/></svg><span id="qn">Cola</span></button><button data-t="lists"><svg><use href="#ls"/></svg>Listas</button></nav>
 <div id="sh" class="off"><div id="sb" role="dialog"></div></div><div id="to"><span></span></div>
 <svg style="display:none"><defs>
@@ -268,12 +273,13 @@ function now(){
  $('bRe').textContent='Al terminar…';
  $('back').classList.toggle('off',!on);$('back').lastChild.textContent='Volver a '+(S.title||'');
  $('qn').textContent='Cola'+(S.queue.length?' ('+S.queue.length+')':'')}
-function fill(i){const e=$(i);e.style.setProperty('--p',(e.value/e.max*100)+'%')}
-const card=v=>`<button data-v="${v.id}" class="${v.id===S.id?'cur':''}"><div class="th">${th(v,1)}</div><div class="tt">${v.favorite?'<span class="fav">★ </span>':''}${esc(v.title)}</div><div class="dim small">${long(v.dur)}</div></button>`;
+function fill(i){const e=$(i);e.style.setProperty('--p',(e.value/Math.max(1,e.max)*100)+'%')}
+const card=v=>`<button data-v="${v.id}" class="${v.id===S.id?'cur':''}"><div class="th">${th(v,1)}${v.dur?'<em>'+ms(v.dur)+'</em>':''}</div><div class="tt">${v.favorite?'<span class="fav">★ </span>':''}${esc(v.title)}</div><div class="dim small">${v.pos&&v.dur>v.pos?'Quedan '+long(v.dur-v.pos):esc(v.folder)}</div></button>`;
 const row=(id,i,n,kind)=>{const v=V[id];return `<div class="li"><button class="go" data-r="${kind}" data-i="${i}" data-id="${id}"><div class="th">${th(v)}</div><div class="tx"><div class="tt">${v?esc(v.title):L.folder?'No está en la carpeta elegida':'Ya no está en la tablet'}</div><div class="dim small">${v?long(v.dur):''}</div></div></button>
  <button class="ib" aria-label="Subir" data-mv="${kind}" data-i="${i}" data-to="${i-1}" data-id="${id}" ${i?'':'disabled'}>${ico('up')}</button><button class="ib" aria-label="Bajar" data-mv="${kind}" data-i="${i}" data-to="${i+1}" data-id="${id}" ${i<n-1?'':'disabled'}>${ico('dn')}</button><button class="ib" aria-label="Quitar" data-rm="${kind}" data-i="${i}" data-id="${id}">${ico('cl')}</button></div>`};
 function main(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+ $('transfer').classList.toggle('off',TAB||tab!=='lib');
  $('remoteControls').classList.toggle('off',TAB||tab!=='remote');
  $('miniNow').classList.toggle('off',TAB||tab==='remote');
  $('tripPlan').classList.toggle('off',!TAB&&tab!=='remote'&&tab!=='queue');
@@ -290,8 +296,10 @@ function main(){
   if(!$('q')){$('m').innerHTML='<input id="q" type="search" placeholder="Buscar" autocomplete="off"><button id="fo"></button><div id="filters" class="filter"></div><div id="g"></div>';$('q').value=find;$('q').oninput=e=>{find=e.target.value;main()}}
   $('fo').innerHTML=ico('ls')+`<span>${L.folder?esc(L.folder):'Toda la tablet'}</span><b>Cambiar carpeta</b>`;
   const nz=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),f=nz(find.trim());
-  $('filters').innerHTML=[['all','Todos'],['fav','★ Favoritos'],['recent','Vistos recientemente'],['progress','Seguir viendo']].map(([id,t])=>`<button data-filter="${id}" class="${filter===id?'on':''}">${t}</button>`).join('');
+  $('filters').innerHTML=[['all','Todos'],['new','Más recientes'],['short','Hasta 15 min'],['fav','★ Favoritos'],['recent','Vistos recientemente'],['progress','Seguir viendo']].map(([id,t])=>`<button data-filter="${id}" class="${filter===id?'on':''}">${t}</button>`).join('');
   let vs=L.videos.filter(v=>!f||nz(v.title+' '+v.folder).includes(f));
+  if(filter==='new')vs.sort((a,b)=>b.modified-a.modified);
+  if(filter==='short')vs=vs.filter(v=>v.dur>0&&v.dur<=900000);
   if(filter==='fav')vs=vs.filter(v=>v.favorite);
   if(filter==='recent')vs=vs.filter(v=>Number.isInteger(v.recent)&&v.recent>=0).sort((a,b)=>a.recent-b.recent);
   if(filter==='progress')vs=vs.filter(v=>v.pos>0);
@@ -397,10 +405,28 @@ function travelPreview(minutes,onlyFavorites){
  {t:'Cambiar selección',f:()=>travelScope(minutes)}
  ]);
 }
+let upload=null;
+$('cancelUpload').onclick=()=>upload?.abort();
+$('sendVideo').onchange=e=>{
+ const file=e.target.files[0];e.target.value='';
+ if(!file||upload)return;
+ const status=$('transferStatus'),bar=$('uploadBar'),x=new XMLHttpRequest();
+ upload=x;e.target.disabled=true;
+ status.textContent='Enviando '+file.name+' · mantén Safari abierto';
+ bar.value=0;bar.classList.remove('off');$('cancelUpload').classList.remove('off');
+ x.open('POST','/api/upload?'+new URLSearchParams({k:K,name:file.name}));
+ x.upload.onprogress=a=>{if(a.lengthComputable)bar.value=100*a.loaded/a.total};
+ x.onload=()=>{status.textContent=x.status===200?'Guardado en Movies/VMCinema. Si usas otra carpeta, selecciona Toda la tablet.':({400:'Nombre o tamaño no admitido (máximo 8 GB).',403:'Revisa los permisos de almacenamiento.',409:'Ya existe ese nombre o hay otro envío activo.',422:'Android no reconoce este vídeo.',507:'No queda espacio suficiente.'}[x.status]||'No se pudo guardar el vídeo.')};
+ x.onerror=()=>status.textContent='Conexión interrumpida. Comprueba la carpeta antes de reintentar.';
+ x.onabort=()=>status.textContent='Envío cancelado';
+ x.onloadend=()=>{upload=null;e.target.disabled=false;bar.classList.add('off');$('cancelUpload').classList.add('off')};
+ x.send(file);
+};
 function confirmEnd(){sheet('¿Finalizar el viaje?',[{p:'Se guardará la posición del vídeo, se apagará la red local y se cerrará el mando. Para volver a conectar, abre VMCinema en la tablet.'},{t:'Finalizar viaje',k:'red',f:()=>cmd('end_journey')},{t:'Seguir en el viaje',f:()=>{}}])}
 function journeySettings(){sheet('Viaje y tablet',[
  {p:'La Wi-Fi sigue activa entre vídeos y cuando cierras Safari.'},
  {t:S.keepRemote?'Mantener mando con pantalla apagada ✓':'Mantener mando con pantalla apagada',s:S.keepRemote?'Desactivar para ahorrar batería (podría retrasar la reconexión)':'Activar para facilitar el control con la pantalla apagada',f:()=>cmd('keep_remote',{v:S.keepRemote?'0':'1'})},
+ {t:'Volumen máximo del mando',s:S.volMax<S.systemMax?S.volMax+' de '+S.systemMax:'Sin límite adicional',f:()=>sheet('Volumen máximo',[...[25,50,75].map(x=>({t:x+' %',f:()=>cmd('limit',{v:Math.floor(S.systemMax*x/100)})})),{t:'Sin límite adicional',f:()=>cmd('limit',{v:-1})}])},
  {t:'Temporizador de reproducción',s:S.stopAfterVideo?'Al terminar el vídeo':S.timerRemaining>0?'Pausa en '+ms(S.timerRemaining):'Desactivado',f:timerSettings},
  {t:'Brillo automático del sistema',f:()=>cmd('brightness',{v:-1})},
  {t:'Finalizar viaje',k:'red',f:confirmEnd}
