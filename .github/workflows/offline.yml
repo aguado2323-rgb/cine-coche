@@ -1,0 +1,29 @@
+name: Preparar firma externa
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/offline.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: node tests/mando.cjs && node --test tests/mando-lifecycle.test.cjs && bash tests/journey.sh
+      - run: |
+          bash gradlew :app:assembleRelease -PofflineSigning
+          cp app/build/outputs/apk/release/app-release-unsigned.apk unsigned.apk
+          cp "$(find "$ANDROID_HOME/build-tools" -name apksigner.jar | sort -V | tail -1)" apksigner.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: |
+            unsigned.apk
+            apksigner.jar

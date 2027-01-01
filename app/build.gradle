@@ -32,7 +32,7 @@ android {
     }
     tasks.configureEach { t ->
         if (t.name == "preReleaseBuild") t.doFirst {
-            if (!ks.exists() || !pass) throw new GradleException("Falta la firma de producción de VMCinema")
+            if ((!ks.exists() || !pass) && !project.hasProperty("offlineSigning")) throw new GradleException("Falta la firma de producción de VMCinema")
         }
     }
     compileOptions { sourceCompatibility 17; targetCompatibility 17 }
