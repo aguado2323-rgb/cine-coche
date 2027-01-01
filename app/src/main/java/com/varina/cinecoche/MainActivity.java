@@ -325,9 +325,20 @@ public class MainActivity extends Activity {
     void closePanel() { panel.setVisibility(View.GONE); panel.removeAllViews(); panelName = ""; }
     private void closePanelUnlessPin() { if (!panelName.equals("pin")) closePanel(); }
 
+    boolean canReturnToVideo() {
+        return showLibrary && core.current != null && !core.locked && panelName.isEmpty();
+    }
+
+    void returnToVideo() {
+        if (!canReturnToVideo()) return;
+        showLibrary = false;
+        refresh();
+        showControls(true);
+    }
+
     void openPanel(String name) {
         if (core.locked && !name.equals("pin")) return;
-        if (name.equals("video")) { if (core.current != null) { showLibrary = false; refresh(); showControls(true); } return; }
+        if (name.equals("video")) { returnToVideo(); return; }
         if (name.equals("lock")) { lockHere(); return; }
         if (name.equals("exit")) { leave(); return; }
         View v;

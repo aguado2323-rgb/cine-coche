@@ -344,6 +344,9 @@ class Core {
         int at = i(q.get("at"), -1), to = i(q.get("to"), -1);
         switch (c) {
             case "play": if (v == null) fail("Ese vídeo ya no está"); else playNow(v, l(q.get("from"), -1)); break;
+            case "show_video":
+                if (activity != null && current != null && current.id.equals(id)) activity.returnToVideo();
+                break;
             case "resume": toggle(true); break;
             case "pause": toggle(false); break;
             case "seek": seek(l(q.get("ms"), pos())); break;
@@ -424,6 +427,7 @@ class Core {
     JSONObject stateJson() throws JSONException {
         JSONObject o = new JSONObject();
         o.put("lib", lib.version).put("locked", locked).put("visible", activity != null)
+            .put("canReturnToVideo", activity != null && activity.canReturnToVideo())
             .put("vol", audio.getStreamVolume(AudioManager.STREAM_MUSIC))
             .put("volMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             .put("repeat", repeat).put("autoNext", autoNext).put("error", error).put("errorNo", errorNo)

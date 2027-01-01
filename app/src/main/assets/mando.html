@@ -43,8 +43,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;heigh
 .ctl button{width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;background:var(--up)}
 .ctl .pp{width:78px;height:78px;background:var(--acc);color:var(--bg)}.ctl .pp svg{width:40px;height:40px}
 .vol{display:flex;align-items:center;margin-top:4px}.vol svg{flex:none;margin-right:12px;color:var(--dim)}
-#lock{display:flex;width:100%;min-height:60px;border-radius:18px;align-items:center;justify-content:center;font-weight:700;font-size:17px;background:var(--up);margin-bottom:12px}
-#lock svg{margin-right:10px}#lock.on{background:var(--acc);color:var(--bg)}
+#returnVideo,#lock{display:flex;width:100%;min-height:60px;border-radius:18px;align-items:center;justify-content:center;font-weight:700;font-size:17px;background:var(--up);margin-bottom:12px}
+#returnVideo{background:var(--acc);color:var(--bg)}
+#returnVideo svg,#lock svg{margin-right:10px}#lock.on{background:var(--acc);color:var(--bg)}
 #opts{display:flex;margin-top:8px}#opts button{flex:1;margin:0;border-radius:14px;padding:0 8px;font-size:15px}#opts button+button{margin-left:8px}
 /* Pestañas */
 nav{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;background:#14191e;border-top:1px solid #262e36;padding:6px 8px calc(6px + env(safe-area-inset-bottom));justify-content:center}
@@ -88,6 +89,7 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
 <div id="bad" class="off">Sin conexión con la tablet. Mira en Ajustes &gt; Wi-Fi que el iPhone esté en <b>DIRECT-tv-VMCinema</b>.</div>
 <div class="phone">
  <button id="lock"><svg><use id="lockI" href="#lk"/></svg><span id="lockT">Bloquear tablet</span></button>
+ <button id="returnVideo" class="off"><svg aria-hidden="true"><use href="#pl"/></svg>Volver a ver en la tablet</button>
  <div id="now">
   <div id="nowTop"><div class="th" id="nTh"></div><div class="tx"><div class="tt" id="nT"></div><div class="dim small" id="nS"></div></div></div>
   <div id="play">
@@ -142,6 +144,7 @@ const th=(v,bar)=>{const p=v&&v.dur&&v.pos?v.pos/v.dur*100:0;return `<b>${v?esc(
 let thId;
 function now(){
  const on=!!S.id;$('bat').textContent=S.battery>0?'Tablet '+S.battery+' %':'';
+ $('returnVideo').classList.toggle('off',TAB||!on||!S.canReturnToVideo);
  $('lock').classList.toggle('on',S.locked);$('lockT').textContent=S.locked?'Bloqueada · toca para desbloquear':'Bloquear tablet';$('lockI').setAttribute('href',S.locked?'#lk':'#ul');
  $('play').classList.toggle('off',!on);$('nTh').classList.toggle('off',!on);$('bTr').classList.toggle('off',!on);
  $('nT').textContent=on?S.title:'No hay nada puesto';
@@ -221,6 +224,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  if(d.mv)return cmd(d.mv+'_move',{...li,at:d.i,to:d.to,id:d.id});
  if(d.rm)return cmd(d.rm+'_del',{...li,at:d.i,id:d.id})});
 async function saveQueue(n){const ids=[...S.queue],old=new Set(L.lists.map(p=>p.id));await cmd('l_new',{name:n});const p=L.lists.find(x=>!old.has(x.id));if(!p)return;for(const id of ids)await cmd('l_add',{list:p.id,id});toast('Lista guardada')}
+$('returnVideo').onclick=()=>cmd('show_video',{id:S.id});
 $('lock').onclick=()=>cmd(S.locked?'unlock':'lock');$('pp').onclick=()=>cmd(S.playing?'pause':'resume');
 $('stop').onclick=()=>sheet('¿Quitar «'+S.title+'»?',[{t:'Quitar de la pantalla',k:'acc',f:()=>cmd('stop')},{t:'Cancelar',f:()=>{}}]);
 $('bTr').onclick=()=>{const a=(S.audio||[]).map(t=>({t:t.name,k:t.id===S.audioCur?'on':'',f:()=>cmd('audio',{t:t.id})})),s=(S.subs||[]).map(t=>({t:t.name,k:t.id===S.subsCur?'on':'',f:()=>cmd('subs',{t:t.id})}));
