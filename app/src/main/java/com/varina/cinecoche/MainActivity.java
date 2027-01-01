@@ -456,12 +456,22 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    private String connectKey() { return RemoteService.wifiState + RemoteService.ownIp + otherIps(); }
+    private String connectKey() { return RemoteService.ssid(core) + RemoteService.password(core) + RemoteService.wifiState + RemoteService.ownIp + otherIps(); }
+
+    private static String wifiEscape(String value) {
+        return value.replace("\\","\\\\").replace(";","\\;").replace(",","\\,").replace(":","\\:").replace("\"","\\\"");
+    }
 
     private View connectPanel() {
         LinearLayout l = col();
         LinearLayout head = row();
         head.addView(text("Conectar el iPhone", 26, FG), new LinearLayout.LayoutParams(0, -2, 1));
+        if ("ok".equals(RemoteService.wifiState)) head.addView(button("Renovar wifi", false, v ->
+            new AlertDialog.Builder(this).setTitle("¿Crear otra red y clave?")
+                .setMessage("El mando se desconectará. Escanea el nuevo QR para volver a entrar. El vídeo seguirá reproduciéndose.")
+                .setNegativeButton("Cancelar", null).setPositiveButton("Renovar", (d,i) -> {
+                    if (RemoteService.instance != null) RemoteService.instance.resetWifi();
+                }).show()));
         head.addView(button("Cerrar", false, v -> closePanel()));
         l.addView(head);
         String st = RemoteService.wifiState;
@@ -471,7 +481,7 @@ public class MainActivity extends Activity {
             r.setPadding(0, dp(16), 0, 0);
             String pass = RemoteService.password(core);
             r.addView(qrCard("1. Entra en la wifi de la tablet", "Apunta con la cámara del iPhone y toca «Conectarse».",
-                "WIFI:T:WPA;S:" + RemoteService.SSID + ";P:" + pass + ";;", "Red: " + RemoteService.SSID + "\nClave: " + pass));
+                "WIFI:T:WPA;S:" + RemoteService.ssid(core) + ";P:" + wifiEscape(pass) + ";;", "Red: " + RemoteService.ssid(core) + "\nClave: " + pass));
             r.addView(space());
             r.addView(qrCard("2. Abre el mando", "Se abre en Safari. Con Compartir > «Añadir a pantalla de inicio» te queda como una app.",
                 url(RemoteService.ownIp), "Solo hay que escanearlo la primera vez."));

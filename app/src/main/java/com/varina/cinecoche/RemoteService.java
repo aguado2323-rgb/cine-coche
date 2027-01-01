@@ -13,7 +13,7 @@ import java.util.*;
 
 /** Mantiene vivos el mando y la wifi propia de la tablet (Wi-Fi Direct, no necesita internet). */
 public class RemoteService extends Service {
-    static final String SSID = BuildConfig.APPLICATION_ID.endsWith(".preview") ? "DIRECT-tv-VMPrueba" : "DIRECT-tv-VMCinema";
+    static final String LEGACY = BuildConfig.APPLICATION_ID.endsWith(".preview") ? "DIRECT-tv-VMPrueba" : "DIRECT-tv-VMCinema";
     /** ok | wifi_off | permission | unsupported | starting | error */
     static volatile String wifiState = "starting";
     static volatile String ownIp;
@@ -54,10 +54,30 @@ public class RemoteService extends Service {
         else if (!keep && wake.isHeld()) wake.release();
     }
 
+    static String ssid(Core c) {
+        return c.prefs.getString("networkV2", LEGACY);
+    }
+
     static String password(Core c) {
-        String p = c.prefs.getString("wifiPass", null);
-        if (p == null) c.prefs.edit().putString("wifiPass", p = Core.random(8)).apply();
-        return p;
+        return c.prefs.getString("wifiPass", null);
+    }
+
+    private boolean removing;
+    private void rotate() {
+        core.prefs.edit().putString("previousNetwork", ssid(core))
+            .putString("networkV2", LEGACY + "-" + Core.random(5))
+            .putString("wifiPass", Core.random(12)).apply();
+        set("starting");
+    }
+
+    void resetWifi() {
+        if (ending || creating || removing) return;
+        if ("ok".equals(wifiState)) rotate();
+        checkWifi();
+    }
+
+    private void retrySoon() {
+        core.main.postDelayed(() -> { if (instance == this && !ending) checkWifi(); }, 750);
     }
 
     private final BroadcastReceiver rx = new BroadcastReceiver() {
@@ -86,6 +106,7 @@ public class RemoteService extends Service {
     @Override public void onCreate() {
         core = App.core;
         instance = this;
+        if (!core.prefs.contains("networkV2") || password(core) == null) rotate();
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("mando", "Mando a distancia", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, "mando").setSmallIcon(R.drawable.ic_play)
@@ -128,12 +149,32 @@ public class RemoteService extends Service {
         if (ch == null) { set("error"); return; }
         if (checkSelfPermission(wifiPermission()) != PackageManager.PERMISSION_GRANTED) { set("permission"); return; }
         if (!getSystemService(WifiManager.class).isWifiEnabled()) { set("wifi_off"); return; }
+        if (removing) return;
+        WifiP2pManager.Channel requested = ch;
+        String expected = ssid(core);
         p2p.requestGroupInfo(ch, g -> {
-            if (instance != this || ch == null || ending) return;
-            if (g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())) { errors = 0; set("ok"); }
+            if (instance != this || ch != requested || ending || removing || !expected.equals(ssid(core))) return;
+            if (g != null && g.isGroupOwner() && expected.equals(g.getNetworkName())) {
+                String actual = g.getPassphrase();
+                if (actual != null && actual.matches("[ -~]{8,63}") && !actual.matches("[*]+")
+                        && !actual.equals("<unknown>") && !actual.equals(password(core))) {
+                    core.prefs.edit().putString("wifiPass", actual).apply();
+                    core.changed();
+                }
+                core.prefs.edit().remove("previousNetwork").apply();
+                errors = 0;
+                set("ok");
+            } else if (g != null && g.isGroupOwner() && g.getNetworkName().equals(core.prefs.getString("previousNetwork", null))) {
+                removing = true;
+                set("starting");
+                p2p.removeGroup(requested, new WifiP2pManager.ActionListener() {
+                    public void onSuccess() { removing = false; retrySoon(); }
+                    public void onFailure(int reason) { removing = false; retrySoon(); }
+                });
+            }
             else {
                 if (g != null) set("busy");
-                else create();
+                else { set("starting"); create(); }
             }
         });
     }
@@ -143,10 +184,10 @@ public class RemoteService extends Service {
         if (creating || ending) return;
         creating = true;
         // Nombre y clave fijos: el iPhone la recuerda y entra solo en los siguientes viajes.
-        WifiP2pConfig cfg = new WifiP2pConfig.Builder().setNetworkName(SSID).setPassphrase(password(core))
+        WifiP2pConfig cfg = new WifiP2pConfig.Builder().setNetworkName(ssid(core)).setPassphrase(password(core))
             .setGroupOperatingBand(errors % 2 == 0 ? WifiP2pConfig.GROUP_OWNER_BAND_2GHZ : WifiP2pConfig.GROUP_OWNER_BAND_AUTO).build();
         p2p.createGroup(ch, cfg, new WifiP2pManager.ActionListener() {
-            @Override public void onSuccess() { creating = false; }
+            @Override public void onSuccess() { creating = false; retrySoon(); }
             @Override public void onFailure(int r) { creating = false; if (++errors > 2) set("error"); }
         });
     }
@@ -198,7 +239,7 @@ public class RemoteService extends Service {
         if (ch != null && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED) {
             WifiP2pManager.Channel channel = ch;
             p2p.requestGroupInfo(channel, g -> {
-                if (instance == null && g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())
+                if (instance == null && g != null && g.isGroupOwner() && ssid(core).equals(g.getNetworkName())
                         && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED)
                     p2p.removeGroup(channel, null);
                 channel.close();
