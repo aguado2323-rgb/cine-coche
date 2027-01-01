@@ -16,6 +16,8 @@ const run=x=>vm.runInContext(x,ctx);
 run(src);
 await run("get('/api/state').then(apply)");
 const assert=require("assert");
+assert.equal(el("remoteControls").classList.off,tablet);
+assert.equal(el("miniNow").classList.off,true);
 for(const playing of [true,false]){
 for(const canReturnToVideo of [true,false]){
 await run("apply({...S,id:'a',title:'A',pos:30000,dur:120000,playing:"+playing+",canReturnToVideo:"+canReturnToVideo+"})");
@@ -23,6 +25,9 @@ assert.equal(el('returnVideo').classList.off,tablet||!canReturnToVideo);
 if(!el('returnVideo').classList.off){await el('returnVideo').onclick();assert.equal(ctx.command,'c=show_video&id=a&k=test')}
 }}
 await run("apply({...S,id:null})");assert(el('returnVideo').classList.off);
+run("tab='lib';main()");
+assert.equal(el("remoteControls").classList.off,true);
+assert.equal(el("miniNow").classList.off,tablet);
 await run("apply({...S,progress:1})");
 assert(el('g').innerHTML.includes('Seguir viendo'));assert.equal(reads,1);
 await run("saveQueue('Viaje')");

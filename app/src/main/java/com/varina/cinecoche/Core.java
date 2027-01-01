@@ -53,6 +53,55 @@ class Core {
     private int unmutedVolume = 1;
     private long timerDeadline;
     private boolean stopAfterVideo;
+    private boolean tripActive;
+    private final Set<String> favorites = new HashSet<>();
+    private final List<String> recent = new ArrayList<>();
+
+    private void loadCollection() {
+        favorites.addAll(prefs.getStringSet("favorites", Collections.emptySet()));
+        try {
+            JSONArray a = new JSONArray(prefs.getString("recent", "[]"));
+            for (int j = 0; j < a.length() && j < 50; j++) recent.add(a.getString(j));
+        } catch (JSONException ignored) { }
+    }
+
+    private void remember(Library.Video v) {
+        if (!recent.isEmpty() && recent.get(0).equals(v.id)) return;
+        recent.remove(v.id);
+        recent.add(0, v.id);
+        if (recent.size() > 50) recent.remove(recent.size() - 1);
+        prefs.edit().putString("recent", new JSONArray(recent).toString()).apply();
+        lib.invalidate();
+    }
+
+    private void toggleFavorite(String id) {
+        if (!favorites.remove(id)) favorites.add(id);
+        prefs.edit().putStringSet("favorites", new HashSet<>(favorites)).apply();
+        lib.invalidate();
+    }
+
+    private void startTrip(String csv) {
+        if (csv == null || csv.length() > 12000) { fail("Selección de viaje no válida"); return; }
+        List<String> ids = Arrays.asList(csv.split(","));
+        if (ids.isEmpty() || ids.size() > 100 || new HashSet<>(ids).size() != ids.size()) {
+            fail("Selección de viaje no válida"); return;
+        }
+        // Validar toda la selección antes de tocar la cola existente.
+        for (String id : ids) {
+            Library.Video v = lib.byId.get(id);
+            if (v == null || !new File(v.path).isFile()) {
+                fail("La biblioteca ha cambiado. Prepara otra selección"); return;
+            }
+        }
+        cancelTimer();
+        tripActive = true;
+        queue.clear();
+        queue.addAll(ids);
+        played.clear();
+        String first = queue.remove(0);
+        played.add(first);
+        play(lib.byId.get(first), 0);
+    }
     private final Runnable timer = () -> {
         timerDeadline = 0;
         if (current != null) toggle(false);
@@ -112,6 +161,7 @@ class Core {
         autoNext = prefs.getBoolean("autoNext", true);
         brightness = prefs.getInt("brightness", -1);
         loadLists();
+        loadCollection();
         vlc = new LibVLC(c, new ArrayList<>(Arrays.asList("--audio-time-stretch", "--audio-language=spa,es")));
         mp = new MediaPlayer(vlc);
         mp.setEventListener(this::onVlc);
@@ -147,6 +197,7 @@ class Core {
         try {
             JSONObject o = new JSONObject(prefs.getString("session", "{}"));
             restoreId = o.optString("id", null);
+            tripActive = o.optBoolean("tripActive");
             locked = o.optBoolean("locked") && prefs.contains("pin");
             restoredAudio = o.optInt("audio", -1);
             restoredSubs = o.optInt("subs", -2);
@@ -164,7 +215,7 @@ class Core {
         try {
             String json = new JSONObject().put("id", current == null ? restoreId : current.id)
                 .put("queue", new JSONArray(queue)).put("played", new JSONArray(played))
-                .put("locked", locked).put("audio", restoredAudio).put("subs", restoredSubs).toString();
+                .put("locked", locked).put("tripActive", tripActive).put("audio", restoredAudio).put("subs", restoredSubs).toString();
             if (!json.equals(lastSession)) {
                 prefs.edit().putString("session", json).apply();
                 lastSession = json;
@@ -244,11 +295,13 @@ class Core {
     void play(Library.Video v, long from) {
         if (v == null) return;
         if (!new File(v.path).exists()) { fail("Ya no está en la tablet: «" + v.title + "»"); lib.rescan(); return; }
+        if (current != null && !current.id.equals(v.id)) stopAfterVideo = false;
         savePos();
         if (from < 0) from = prefs.getLong("pos_" + v.id, 0);
         restoreId = null;
         restoredAudio = -1; restoredSubs = -2;
         current = v;
+        remember(v);
         saveSession();
         lastPos = from;
         lastDur = v.dur;
@@ -316,6 +369,7 @@ class Core {
         opened = false;
         mp.stop();
         current = null;
+        tripActive = false;
         restoreId = null;
         abandonFocus();
         saveSession();
@@ -333,13 +387,14 @@ class Core {
             stop();
             return;
         }
-        if (repeat.equals("one")) { play(current, 0); return; }
+        if (!tripActive && repeat.equals("one")) { play(current, 0); return; }
         next(true);
     }
 
     /** El que toca después: primero la cola, luego el siguiente de la misma carpeta. */
     Library.Video peekNext() {
         for (String id : queue) { Library.Video v = lib.byId.get(id); if (v != null) return v; }
+        if (tripActive) return null;
         if (repeat.equals("all") && !played.isEmpty()) return lib.byId.get(played.get(0));
         if (autoNext && current != null && played.isEmpty()) {
             List<Library.Video> l = lib.videos;
@@ -358,7 +413,7 @@ class Core {
             n = lib.byId.get(id);
             if (n != null) played.add(id);
         }
-        if (n == null && repeat.equals("all") && !played.isEmpty()) {
+        if (n == null && !tripActive && repeat.equals("all") && !played.isEmpty()) {
             queue.addAll(played);
             played.clear();
             next(fromEnd);
@@ -385,6 +440,7 @@ class Core {
         }
         if (ids.isEmpty()) { fail("La lista está vacía"); return; }
         if (shuffle) Collections.shuffle(ids);
+        tripActive = false;
         queue.clear();
         played.clear();
         queue.addAll(ids);
@@ -524,6 +580,9 @@ class Core {
             case "finish_video":
                 if (current == null) { fail("Primero elige un vídeo"); break; }
                 cancelTimer(); stopAfterVideo = true; break;
+            case "favorite": if (v != null) toggleFavorite(id); break;
+            case "trip_start": startTrip(q.get("ids")); break;
+            case "restart": if (current != null) { seek(0); toggle(true); } break;
             case "resume": toggle(true); break;
             case "pause": toggle(false); break;
             case "seek": seek(l(q.get("ms"), pos())); break;
@@ -539,10 +598,12 @@ class Core {
             case "audio": if (opened) mp.setAudioTrack(restoredAudio = i(q.get("t"), -1)); break;
             case "subs": if (opened) mp.setSpuTrack(restoredSubs = i(q.get("t"), -1)); break;
             case "repeat":
+                tripActive = false;
                 repeat = Arrays.asList("one", "all").contains(q.get("v")) ? q.get("v") : "off";
                 prefs.edit().putString("repeat", repeat).apply();
                 break;
             case "autonext":
+                tripActive = false;
                 autoNext = "1".equals(q.get("v"));
                 prefs.edit().putBoolean("autoNext", autoNext).apply();
                 break;
@@ -627,7 +688,7 @@ class Core {
             .put("keepRemote", prefs.getBoolean("keepRemoteWhenScreenOff", true))
             .put("brightness", brightness)
             .put("timerRemaining", JourneyPolicy.remaining(timerDeadline, SystemClock.elapsedRealtime()))
-            .put("stopAfterVideo", stopAfterVideo);
+            .put("stopAfterVideo", stopAfterVideo).put("tripActive", tripActive);
         o.put("queueVersion", queueVersion).put("progress", progressVersion)
             .put("pinned", activity != null && activity.pinned());
         o.put("lib", lib.version).put("locked", locked).put("visible", activity != null)
@@ -673,7 +734,8 @@ class Core {
         if (folder != null) r.put("folder", new File(folder).getName()).put("folderPath", folder).put("folderOk", new File(folder).isDirectory());
         for (Library.Video v : lib.videos)
             a.put(new JSONObject().put("id", v.id).put("title", v.title).put("group", Long.toHexString(Library.hash(folder(v)))).put("folder", v.folder).put("dur", v.dur)
-                .put("thumb", v.thumb).put("pos", prefs.getLong("pos_" + v.id, 0)));
+                .put("thumb", v.thumb).put("pos", prefs.getLong("pos_" + v.id, 0))
+                .put("favorite", favorites.contains(v.id)).put("recent", recent.indexOf(v.id)));
         return r.put("videos", a).put("lists", listsJson());
     }
 }

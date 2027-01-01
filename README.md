@@ -66,3 +66,13 @@ Pruebas del ciclo de vida del mando: `node --test tests/mando-lifecycle.test.cjs
 - Brillo de la ventana de VMCinema, silenciar, avisos de batería y carga se controlan desde el mando. El modo automático de brillo usa el ajuste del sistema.
 - Pruebas necesarias en dispositivo: conexión tras acabar un vídeo, iPhone bloqueado y desbloqueado, tablet con pantalla apagada, finalización explícita y nuevo viaje, red sin internet.
 - Si no hay clave de producción, la compilación de prueba usa el paquete separado y la firma de depuración de CI. Puede ser necesario desinstalar la prueba anterior si la firma es distinta; no desinstales la aplicación original.
+
+
+## Mando, biblioteca y selección para el viaje (1.4)
+
+- En iPhone, la pestaña **Mando** reúne los controles principales. En Películas, Cola y Listas queda un control compacto del vídeo que está puesto.
+- Marca películas como favoritas desde su ficha o el mando. La biblioteca permite filtrar favoritos, vídeos vistos recientemente y vídeos pendientes. El historial conserva hasta 50 títulos y se guarda en la tablet.
+- **Preparar un viaje** ofrece duraciones de 15 minutos a 4 horas, con toda la biblioteca o solo favoritos. Propone una combinación de vídeos de duración conocida que cabe en el tiempo elegido. Prioriza favoritos y contenido menos reciente cuando hay varias opciones similares.
+- La selección se muestra antes de sustituir la cola existente; al confirmarla empieza el primer vídeo. La selección se detiene al acabarse la cola (sin modificar las preferencias normales de repetición y continuación). El mando sigue activo.
+- La duración de la cola se muestra como estimación de los vídeos pendientes. Se indican los que aún no tienen duración calculada.
+- Las pruebas del mando, selector de duración y política de sesión forman parte del workflow de compilación Android.

@@ -43,6 +43,8 @@ function harness({hidden=false,ignoreAbort=false}={}){
   }clock=end;await flush()},
   async respond(r,data){r.resolve(data);await flush()},
   getState:()=>vm.runInContext('S',context),
+  plan:(videos,minutes,favorites,currentId)=>JSON.parse(vm.runInContext('JSON.stringify(planTrip('+JSON.stringify(videos)+','+minutes+','+favorites+','+JSON.stringify(currentId)+'))',context)),
+  element:el,
   command:(c)=>vm.runInContext('cmd('+JSON.stringify(c)+')',context),
   flush,
  };
@@ -118,4 +120,36 @@ test('explicit end stops automatic polling without affecting future manual recon
  await h.respond(h.commands().at(-1),{...state(),id:null,playing:false,ending:true});await c;
  await h.advance(60000);assert.equal(h.stateReads().length,1);
  assert.equal(h.getState().ending,true);
+ h.element('tripSettings').onclick();
+ assert.equal(h.stateReads().length,2);
+ await h.respond(h.stateReads().at(-1),state());
+ assert.equal(h.getState().ending,undefined);
+});
+
+test('trip planner fits duration, prefers favorites, excludes current and unknown duration',()=>{
+ const h=harness({hidden:true});
+ const videos=[
+  {id:'current',dur:1800000,favorite:true,recent:0},
+  {id:'oversize',dur:1800001,favorite:true},
+  {id:'unknown',dur:0,favorite:true},
+  {id:'fav1',dur:600000,favorite:true,recent:5},
+  {id:'fav2',dur:1200000,favorite:true,recent:-1},
+  {id:'regular',dur:1800000,recent:0}
+ ];
+ const plan=h.plan(videos,30,false,'current');
+ assert.deepEqual(new Set(plan.ids),new Set(['fav1','fav2']));
+ assert.equal(plan.total,1800000);
+ const favorites=h.plan(videos,15,true,'current');
+ assert.deepEqual(favorites.ids,['fav1']);
+ assert.equal(favorites.total,600000);
+ const noFit=h.plan(videos,5,true,'current');
+ assert.deepEqual(noFit.ids,[]);
+});
+test('trip planner cannot reuse the same video or exceed the time budget',()=>{
+ const h=harness({hidden:true});
+ const videos=Array.from({length:200},(_,i)=>({id:'v'+i,dur:15001,favorite:i%2===0}));
+ const plan=h.plan(videos,15,false,'none');
+ assert.equal(new Set(plan.ids).size,plan.ids.length);
+ assert.ok(plan.total<=900000);
+ assert.ok(plan.ids.length<=100);
 });

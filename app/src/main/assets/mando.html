@@ -68,6 +68,17 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:16px 12px}
 .grid button{display:block;width:100%;align-self:start}.grid .th{width:100%;border-radius:14px}.grid .tt{margin-top:8px;font-size:15px}
 .grid .cur .th{box-shadow:0 0 0 3px var(--acc)}
+.fav{color:var(--acc)}
+.filter{display:flex;gap:8px;overflow-x:auto;margin:8px 0 14px;padding:2px 0}
+.filter button{flex:none;padding:10px 16px;border-radius:20px;background:var(--card);color:var(--dim);font-size:14px;font-weight:600;min-height:44px}
+.filter button.on{background:var(--acc);color:var(--bg)}
+.queueTotal{font-size:14px;color:var(--dim);margin-bottom:10px}
+#miniNow{display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 12px;background:var(--card);border-radius:16px}
+#miniNow .tx{margin:0}
+#miniNow button{display:grid;place-items:center;width:44px;height:44px;background:var(--acc);border-radius:50%;color:var(--bg)}
+#tripPlan{margin:0 0 12px;width:100%;border-radius:16px;justify-content:center;min-height:48px}
+.nowActions{display:flex;gap:8px;margin-top:8px}.nowActions button{flex:1;margin:0;font-size:14px;min-height:44px;padding:0 10px}
+
 .li{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid #20272e}
 .li>.go{display:flex;align-items:center;flex:1;min-width:0}.li .th{width:84px}
 .ib{width:44px;height:48px;display:flex;align-items:center;justify-content:center;color:var(--dim);flex:none}.ib:disabled{opacity:.25}
@@ -98,7 +109,8 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
  <span class="dim small phone" id="bat"></span></header>
 <div id="bad" class="off">Sin conexión con la tablet. Comprueba en Ajustes &gt; Wi-Fi la red indicada por la tablet.<button id="retry">Volver a conectar</button></div>
 <div id="connection"><span id="connText">Conectando…</span><button id="tripSettings">Viaje y tablet</button></div>
-<div class="phone">
+<div class="phone" id="miniNow"><div class="tx"><div class="tt" id="miniTitle"></div><div class="dim small" id="miniStatus"></div></div><button id="miniPP" aria-label="Reproducir o pausar"><svg><use id="miniIcon" href="#pl"/></svg></button><button id="miniOpen" aria-label="Abrir mando"><svg><use href="#ct"/></svg></button></div>
+<div class="phone" id="remoteControls">
  <button id="lock"><svg><use id="lockI" href="#lk"/></svg><span id="lockT">Bloquear tablet</span></button>
  <button id="returnVideo" class="off"><svg aria-hidden="true"><use href="#pl"/></svg>Volver a ver en la tablet</button>
  <div id="now">
@@ -115,15 +127,16 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
   <div class="vol"><button id="mute" aria-label="Silenciar o recuperar volumen"><svg><use href="#vo"/></svg></button><input type="range" id="vol" min="0" max="15" aria-label="Volumen"></div>
   <div class="br"><label for="brightness">Brillo</label><input type="range" id="brightness" min="5" max="100" value="60" aria-label="Brillo de la tablet"><button id="autoBrightness" class="pill">Auto</button></div>
   <div id="opts"><button class="pill" id="bTr">Idioma y subtítulos</button><button class="pill" id="bRe"></button></div>
+  <div class="nowActions"><button class="pill" id="restart">Reiniciar vídeo</button><button class="pill" id="nowFavorite">Favorito</button></div>
   <div id="journeyInfo"></div>
  </div>
 </div>
 <button class="pill tabOnly off" style="margin:0 0 12px" data-ui="video" id="back"><svg><use href="#pl"/></svg><span></span></button>
-<main id="m"></main></div>
-<nav><button data-t="lib"><svg><use href="#fi"/></svg>Películas</button><button data-t="queue"><svg><use href="#qu"/></svg><span id="qn">Cola</span></button><button data-t="lists"><svg><use href="#ls"/></svg>Listas</button></nav>
+<button class="pill acc" id="tripPlan">Preparar un viaje</button><main id="m"></main></div>
+<nav><button class="phone" data-t="remote"><svg><use href="#ct"/></svg>Mando</button><button data-t="lib"><svg><use href="#fi"/></svg>Películas</button><button data-t="queue"><svg><use href="#qu"/></svg><span id="qn">Cola</span></button><button data-t="lists"><svg><use href="#ls"/></svg>Listas</button></nav>
 <div id="sh" class="off"><div id="sb" role="dialog"></div></div><div id="to"><span></span></div>
 <svg style="display:none"><defs>
-<symbol id="lk" viewBox="0 0 24 24"><path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9V6z"/></symbol>
+<symbol id="ct" viewBox="0 0 24 24"><path d="M7 2h10a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm2 6 6 4-6 4V8zM7 18v1h10v-1z"/></symbol><symbol id="lk" viewBox="0 0 24 24"><path d="M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9V6z"/></symbol>
 <symbol id="ul" viewBox="0 0 24 24"><path d="M18 8H9V6a3 3 0 0 1 5.8-1l1.9-.7A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2z"/></symbol>
 <symbol id="pl" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol><symbol id="pa" viewBox="0 0 24 24"><path d="M6 19h4V5H6zM14 5v14h4V5z"/></symbol>
 <symbol id="nx" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6zM16 6v12h2V6z"/></symbol><symbol id="st" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></symbol>
@@ -137,7 +150,7 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
 <script>
 const P=new URLSearchParams(location.search),K=P.get('k'),TAB=P.has('tablet'),$=i=>document.getElementById(i);
 if(TAB)document.body.classList.add('tab');
-let S={queue:[]},L={videos:[],lists:[],lib:-1},V={},tab='lib',openList=null,find='',drag={},errNo=-1,fails=0,shot='';
+let S={queue:[]},L={videos:[],lists:[],lib:-1},V={},tab=TAB?'lib':'remote',openList=null,find='',filter='all',drag={},errNo=-1,fails=0,shot='';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ms=t=>{t=Math.max(0,Math.floor(t/1000));const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=String(t%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+s:m+':'+s};
 const long=t=>{const m=Math.round(t/60000);return !t?'':m<1?'menos de 1 min':m<60?m+' min':Math.floor(m/60)+' h '+(m%60?m%60+' min':'')};
@@ -214,7 +227,7 @@ async function apply(s,valid=()=>true,signal){
   L.videos.forEach(v=>v.pos=r.positions[v.id]||0);L.progress=r.progress;
  }
  if(errNo>=0&&s.errorNo!==errNo&&s.error&&!TAB)toast(s.error);errNo=s.errorNo;S=s;
- now();const k=[L.lib,L.progress,L.folderPath,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext].join('|');if(k!==shot){shot=k;main()}}
+ now();const k=[L.lib,L.progress,L.folderPath,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext,s.tripActive,filter].join('|');if(k!==shot){shot=k;main()}}
 const th=(v,bar)=>{const p=v&&v.dur&&v.pos?v.pos/v.dur*100:0;return `<b>${v?esc(v.title[0].toUpperCase()):''}</b>`+(v&&v.thumb?`<img loading="lazy" alt="" src="/api/thumb?id=${v.id}&k=${K}">`:'')+(bar&&p?`<i style="width:${p}%"></i>`:'')};
 let thId,lastBatteryBand;
 function now(){
@@ -228,11 +241,16 @@ function now(){
  $('tripSettings').textContent=S.ending?'Reconectar':'Viaje y tablet';
  $('connText').textContent=S.ending?'Viaje finalizado':TAB&&S.wifiState!=='ok'?'Mando: '+({wifi_off:'Wi-Fi apagada',permission:'Falta permiso',busy:'Red ocupada',unsupported:'Wi-Fi Direct no disponible',error:'Reintentando'}[S.wifiState]||'Preparando red'):'Tablet conectada · viaje activo';
  $('connection').classList.toggle('warn',!S.ending&&TAB&&S.wifiState!=='ok');
- $('journeyInfo').textContent=S.stopAfterVideo?'Parará al terminar el vídeo · el mando seguirá activo':S.timerRemaining>0?'Pausa en '+ms(S.timerRemaining)+' · el mando seguirá activo':S.ending?'Abre VMCinema en la tablet para iniciar otro viaje':'La conexión sigue disponible entre vídeos.';
+ $('journeyInfo').textContent=S.stopAfterVideo?'Parará al terminar el vídeo · el mando seguirá activo':S.timerRemaining>0?'Pausa en '+ms(S.timerRemaining)+' · el mando seguirá activo':S.ending?'Abre VMCinema en la tablet para iniciar otro viaje':S.tripActive?'Selección de viaje · parará al acabar la cola':'La conexión sigue disponible entre vídeos.';
  if(!drag.brightness)$('brightness').value=S.brightness>=5?S.brightness:60;
  $('autoBrightness').classList.toggle('acc',S.brightness===-1);
  $('mute').setAttribute('aria-label',S.vol===0?'Recuperar volumen':'Silenciar');
  $('mute').classList.toggle('dim',S.vol===0);
+ $('restart').classList.toggle('off',!on);
+ $('nowFavorite').classList.toggle('off',!on);
+ $('nowFavorite').classList.toggle('acc',!!V[S.id]?.favorite);
+ $('nowFavorite').textContent=V[S.id]?.favorite?'★ Favorito':'☆ Favorito';
+ $('tripPlan').textContent=S.tripActive?'Preparar otro viaje':'Preparar un viaje';
  $('returnVideo').classList.toggle('off',TAB||!on||!S.canReturnToVideo);
  $('lock').classList.toggle('on',S.locked);$('lockT').textContent=S.locked?(S.pinned?'Bloqueada · toca para desbloquear':'Táctil bloqueado · sin fijar en Android'):'Bloquear tablet';$('lockI').setAttribute('href',S.locked?'#lk':'#ul');
  $('play').classList.toggle('off',!on);$('nTh').classList.toggle('off',!on);$('bTr').classList.toggle('off',!on);
@@ -240,6 +258,10 @@ function now(){
  const n=V[S.next];$('nS').textContent=S.preparing?'Iniciando vídeo en la tablet…':!S.visible?'La app no está en la pantalla de la tablet':on?(n?'Después: '+n.title:''):'Elige una película aquí abajo';
  const key=S.id+'|'+S.thumb;if(on&&key!==thId){thId=key;$('nTh').innerHTML=th(V[S.id]||{title:S.title,id:S.id,thumb:S.thumb})}
  $('ppI').setAttribute('href',S.playing?'#pa':'#pl');
+ $('miniTitle').textContent=on?S.title:'Elige una película';
+ $('miniStatus').textContent=on?(S.playing?'Reproduciendo':'En pausa')+' · '+ms(S.pos):'Mando disponible';
+ $('miniPP').classList.toggle('off',!on);
+ $('miniIcon').setAttribute('href',S.playing?'#pa':'#pl');
  if(!drag.pos&&on){$('pos').value=S.dur?S.pos/S.dur*1000:0;$('t1').textContent=ms(S.pos)}
  $('t2').textContent=on?ms(S.dur):'';if(!drag.vol){$('vol').max=S.volMax;$('vol').value=S.vol}
  ['pos','vol','brightness'].forEach(fill);
@@ -247,25 +269,41 @@ function now(){
  $('back').classList.toggle('off',!on);$('back').lastChild.textContent='Volver a '+(S.title||'');
  $('qn').textContent='Cola'+(S.queue.length?' ('+S.queue.length+')':'')}
 function fill(i){const e=$(i);e.style.setProperty('--p',(e.value/e.max*100)+'%')}
-const card=v=>`<button data-v="${v.id}" class="${v.id===S.id?'cur':''}"><div class="th">${th(v,1)}</div><div class="tt">${esc(v.title)}</div><div class="dim small">${long(v.dur)}</div></button>`;
+const card=v=>`<button data-v="${v.id}" class="${v.id===S.id?'cur':''}"><div class="th">${th(v,1)}</div><div class="tt">${v.favorite?'<span class="fav">★ </span>':''}${esc(v.title)}</div><div class="dim small">${long(v.dur)}</div></button>`;
 const row=(id,i,n,kind)=>{const v=V[id];return `<div class="li"><button class="go" data-r="${kind}" data-i="${i}" data-id="${id}"><div class="th">${th(v)}</div><div class="tx"><div class="tt">${v?esc(v.title):L.folder?'No está en la carpeta elegida':'Ya no está en la tablet'}</div><div class="dim small">${v?long(v.dur):''}</div></div></button>
  <button class="ib" aria-label="Subir" data-mv="${kind}" data-i="${i}" data-to="${i-1}" data-id="${id}" ${i?'':'disabled'}>${ico('up')}</button><button class="ib" aria-label="Bajar" data-mv="${kind}" data-i="${i}" data-to="${i+1}" data-id="${id}" ${i<n-1?'':'disabled'}>${ico('dn')}</button><button class="ib" aria-label="Quitar" data-rm="${kind}" data-i="${i}" data-id="${id}">${ico('cl')}</button></div>`};
 function main(){
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+ $('remoteControls').classList.toggle('off',TAB||tab!=='remote');
+ $('miniNow').classList.toggle('off',TAB||tab==='remote');
+ $('tripPlan').classList.toggle('off',!TAB&&tab!=='remote'&&tab!=='queue');
  let h='';
+ if(tab==='remote'){
+  const recent=L.videos.filter(v=>v.id!==S.id&&v.pos>0).sort((a,b)=>(a.recent<0?999:a.recent)-(b.recent<0?999:b.recent)).slice(0,4);
+  const favorite=L.videos.filter(v=>v.favorite&&v.id!==S.id).slice(0,4);
+  if(recent.length)h+='<h2>Seguir viendo</h2><div class="grid">'+recent.map(card).join('')+'</div>';
+  if(favorite.length)h+='<h2>Favoritos</h2><div class="grid">'+favorite.map(card).join('')+'</div>';
+  h+='<div style="text-align:center;padding:18px 0"><button class="pill" data-t="lib">Ver todas las películas</button></div>';
+  $('m').innerHTML=h;return;
+ }
  if(tab==='lib'){
-  if(!$('q')){$('m').innerHTML='<input id="q" type="search" placeholder="Buscar" autocomplete="off"><button id="fo"></button><div id="g"></div>';$('q').value=find;$('q').oninput=e=>{find=e.target.value;main()}}
+  if(!$('q')){$('m').innerHTML='<input id="q" type="search" placeholder="Buscar" autocomplete="off"><button id="fo"></button><div id="filters" class="filter"></div><div id="g"></div>';$('q').value=find;$('q').oninput=e=>{find=e.target.value;main()}}
   $('fo').innerHTML=ico('ls')+`<span>${L.folder?esc(L.folder):'Toda la tablet'}</span><b>Cambiar carpeta</b>`;
   const nz=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),f=nz(find.trim());
-  const vs=L.videos.filter(v=>!f||nz(v.title+' '+v.folder).includes(f));
-  const half=f?[]:vs.filter(v=>v.pos&&v.id!==S.id).slice(0,TAB?4:2);
+  $('filters').innerHTML=[['all','Todos'],['fav','★ Favoritos'],['recent','Vistos recientemente'],['progress','Seguir viendo']].map(([id,t])=>`<button data-filter="${id}" class="${filter===id?'on':''}">${t}</button>`).join('');
+  let vs=L.videos.filter(v=>!f||nz(v.title+' '+v.folder).includes(f));
+  if(filter==='fav')vs=vs.filter(v=>v.favorite);
+  if(filter==='recent')vs=vs.filter(v=>Number.isInteger(v.recent)&&v.recent>=0).sort((a,b)=>a.recent-b.recent);
+  if(filter==='progress')vs=vs.filter(v=>v.pos>0);
+  const half=f||filter!=='all'?[]:vs.filter(v=>v.pos&&v.id!==S.id).sort((a,b)=>(a.recent<0?999:a.recent)-(b.recent<0?999:b.recent)).slice(0,TAB?4:2);
   if(half.length)h+='<h2>Seguir viendo</h2><div class="grid">'+half.map(card).join('')+'</div>';
-  let fo=null;vs.forEach(v=>{if((v.group||v.folder)!==fo){h+=(fo!==null?'</div>':'')+`<h2>${esc(v.folder)}</h2><div class="grid">`;fo=v.group||v.folder}h+=card(v)});
-  h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':L.access===false?'La app no tiene permiso para ver los vídeos. Dáselo en la tablet, en Ajustes > Acceso a los vídeos.':L.folder&&!L.folderOk?'La carpeta elegida ya no está en la tablet. Elige otra con «Cambiar carpeta».':L.folder?'No hay vídeos en esta carpeta. Elige otra con «Cambiar carpeta».':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
+  if(filter!=='all'&&vs.length)h+='<div class="grid">'+vs.map(card).join('');
+  else {let fo=null;vs.forEach(v=>{if((v.group||v.folder)!==fo){h+=(fo!==null?'</div>':'')+`<h2>${esc(v.folder)}</h2><div class="grid">`;fo=v.group||v.folder}h+=card(v)});}
+  h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':filter!=='all'?'No hay vídeos en esta selección.':L.access===false?'La app no tiene permiso para ver los vídeos. Dáselo en la tablet, en Ajustes > Acceso a los vídeos.':L.folder&&!L.folderOk?'La carpeta elegida ya no está en la tablet. Elige otra con «Cambiar carpeta».':L.folder?'No hay vídeos en esta carpeta. Elige otra con «Cambiar carpeta».':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
   h+='<div style="text-align:center;padding:26px 0"><button class="pill" data-c="rescan" data-say="Buscando vídeos nuevos">Buscar vídeos nuevos</button></div>';
   $('g').innerHTML=h;return}
- if(tab==='queue'){h=`<h2><span>A continuación</span>${S.queue.length?'<button class="pill" data-saveq aria-label="Guardar como lista">Guardar lista</button><button class="pill" data-c="q_clear">Vaciar</button>':''}</h2>`+
-  (S.queue.length?S.queue.map((id,i)=>row(id,i,S.queue.length,'q')).join(''):'<div class="empty">La cola está vacía. Toca una película y elige «Poner después» o «Añadir al final de la cola».</div>')}
+ if(tab==='queue'){const known=S.queue.map(id=>V[id]?.dur||0),sum=known.reduce((a,b)=>a+b,0),unknown=known.filter(d=>!d).length;h=`<h2><span>A continuación</span>${S.queue.length?'<button class="pill" data-saveq aria-label="Guardar como lista">Guardar lista</button><button class="pill" data-c="q_clear">Vaciar</button>':''}</h2>`+
+  (S.queue.length?`<div class="queueTotal">${S.queue.length} vídeos · ${sum?long(sum):'Duración sin calcular'}${unknown?' · '+unknown+' sin duración':''}</div>`+S.queue.map((id,i)=>row(id,i,S.queue.length,'q')).join(''):'<div class="empty">La cola está vacía. Toca una película y elige «Poner después» o «Añadir al final de la cola».</div>')}
  else{const p=L.lists.find(x=>x.id===openList);
   if(p){const d=p.items.reduce((a,i)=>a+(V[i]?V[i].dur:0),0);
    h=`<h2><button class="ib" data-close aria-label="Volver" style="transform:rotate(-90deg)">${ico('up')}</button><span>${esc(p.name)}<div class="dim small">${p.items.length} vídeos${d?' · '+long(d):''}</div></span><button class="pill" data-lm="${p.id}">Más</button></h2>`+
@@ -277,14 +315,14 @@ function main(){
  $('m').innerHTML=h}
 // Hojas
 let acts=[];
-function sheet(t,items){acts=items.map(x=>x.f);$('sb').innerHTML=(t?`<h3>${esc(t)}</h3>`:'')+items.map((x,i)=>x.p?`<p class="dim small">${esc(x.p)}</p>`:`<button class="o ${x.k||''}" data-a="${i}">${x.s?`<span>${esc(x.t)}<div class="dim small" style="font-weight:400">${x.s}</div></span>`:esc(x.t)}</button>`).join('');$('sh').classList.remove('off')}
+function sheet(t,items){acts=items.map(x=>x.f);$('sb').innerHTML=(t?`<h3>${esc(t)}</h3>`:'')+items.map((x,i)=>x.p?`<p class="dim small">${esc(x.p)}</p>`:`<button class="o ${x.k||''}" data-a="${i}">${x.s?`<span>${esc(x.t)}<div class="dim small" style="font-weight:400">${esc(x.s)}</div></span>`:esc(x.t)}</button>`).join('');$('sh').classList.remove('off')}
 const shut=()=>{$('sh').classList.add('off');acts=[]};
 function ask(t,val,ok){$('sb').innerHTML=`<h3>${esc(t)}</h3><input maxlength="60" value="${esc(val)}" id="nm"><button class="o acc" style="justify-content:center">Guardar</button>`;acts=[];$('sh').classList.remove('off');
  const go=()=>{const v=$('nm').value.trim();if(!v)return;shut();ok(v)};$('sb').lastChild.onclick=go;$('nm').onkeydown=e=>{if(e.key==='Enter')go()};$('nm').focus()}
 function film(v){const it=[];
  if(v.pos)it.push({t:'Seguir desde '+ms(v.pos),k:'acc',f:()=>cmd('play',{id:v.id})},{t:'Ver desde el principio',f:()=>cmd('play',{id:v.id,from:0})});
  else it.push({t:'Ver ahora',k:'acc',f:()=>cmd('play',{id:v.id,from:0})});
- it.push({t:'Poner después',f:()=>cmd('q_next',{id:v.id},'Irá justo después')},{t:'Añadir al final de la cola',f:()=>cmd('q_add',{id:v.id},'Añadida a la cola')},{t:'Añadir a una lista…',f:()=>toList(v)});sheet(v.title,it)}
+ it.push({t:v.favorite?'Quitar de favoritos':'Añadir a favoritos',f:()=>cmd('favorite',{id:v.id})},{t:'Poner después',f:()=>cmd('q_next',{id:v.id},'Irá justo después')},{t:'Añadir al final de la cola',f:()=>cmd('q_add',{id:v.id},'Añadida a la cola')},{t:'Añadir a una lista…',f:()=>toList(v)});sheet(v.title,it)}
 function toList(v){sheet('Añadir a una lista',[...L.lists.map(p=>({t:p.name,f:()=>cmd('l_add',{list:p.id,id:v.id},'Añadida a '+p.name)})),{t:'Nueva lista…',k:L.lists.length?'':'acc',f:()=>ask('Nombre de la lista','',n=>cmd('l_new',{name:n,id:v.id},'Lista creada'))}])}
 // Elegir la carpeta de las películas
 async function folders(path){let d;try{d=await get('/api/dirs'+(path?'?path='+encodeURIComponent(path):''))}catch(e){return toast('No llega a la tablet. Prueba otra vez')}
@@ -302,6 +340,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  if(b.id==='fo')return folders();
  if('end'in d)return confirmEnd();
  if(d.ui)return cmd('ui',{v:d.ui});
+ if(d.filter){filter=d.filter;shot='';main();return}
  if(d.t){tab=d.t;openList=null;shot='';if(tab!=='lib')$('m').innerHTML='';main();return}
  if(d.v)return film(V[d.v]);
  if(d.c){const a={...d};delete a.c;delete a.say;return cmd(d.c,a,d.say)}
@@ -323,6 +362,41 @@ async function saveQueue(name){
  }catch(e){toast('Sin confirmación. Comprueba tus listas al reconectar')}
  finally{pendingCommands--;startPolling()}
 }
+function planTrip(videos,minutes,onlyFavorites,currentId){
+ const unit=10000,capacity=Math.floor(minutes*60000/unit);
+ const rec=v=>Number.isInteger(v.recent)&&v.recent>=0?v.recent:999;
+ const candidates=videos.filter(v=>v.id!==currentId&&v.dur>0&&Number.isFinite(v.dur)&&v.dur<=minutes*60000&&(!onlyFavorites||v.favorite))
+   .sort((a,b)=>Number(!!b.favorite)-Number(!!a.favorite)||rec(b)-rec(a));
+ const paths=Array(capacity+1).fill(null);paths[0]={length:0,total:0};
+ for(const v of candidates){
+  const length=Math.ceil(v.dur/unit);
+  for(let i=capacity;i>=length;i--){
+   const previous=paths[i-length];
+   if(!paths[i]&&previous&&previous.length<100)paths[i]={id:v.id,previous,length:previous.length+1,total:previous.total+v.dur};
+  }
+ }
+ let best=capacity;while(best>0&&!paths[best])best--;
+ const result=[];for(let p=paths[best];p&&p.id;p=p.previous)result.push(p.id);
+ return {ids:result.reverse(),total:paths[best]?.total||0};
+}
+function travelMenu(){sheet('¿Cuánto dura el trayecto?',[{p:'Se buscará una combinación de dibujos que quepa en el tiempo elegido. Se priorizan favoritos y vídeos menos recientes.'},
+ ...[15,30,45,60,90,120,180,240].map(minutes=>({t:minutes<60?minutes+' min':long(minutes*60000),f:()=>travelScope(minutes)}))
+ ])}
+function travelScope(minutes){sheet('Contenido para '+long(minutes*60000),[
+ {t:'Toda la biblioteca',k:'acc',f:()=>travelPreview(minutes,false)},
+ {t:'Solo favoritos',f:()=>travelPreview(minutes,true)},
+ {t:'Cambiar duración',f:travelMenu}
+ ])}
+function travelPreview(minutes,onlyFavorites){
+ const plan=planTrip(L.videos,minutes,onlyFavorites,S.id);
+ if(!plan.ids.length){sheet('No hay vídeos que encajen',[{p:'Prueba con más tiempo, toda la biblioteca o espera a que se calculen las duraciones.'},{t:'Cambiar selección',f:()=>travelScope(minutes)}]);return}
+ sheet('Viaje de '+long(minutes*60000),[
+ {p:plan.ids.length+' vídeos · '+long(plan.total)+'. Al acabar, el mando seguirá conectado.'},
+ ...plan.ids.map((id,i)=>({p:(i+1)+'. '+V[id].title+' · '+long(V[id].dur)})),
+ {t:'Iniciar selección',k:'acc',f:()=>sheet('¿Empezar el viaje?',[{p:'Se sustituirá la cola actual y empezará el primer vídeo.'},{t:'Empezar viaje',k:'acc',f:()=>cmd('trip_start',{ids:plan.ids.join(',')})},{t:'Cancelar',f:()=>{}}])},
+ {t:'Cambiar selección',f:()=>travelScope(minutes)}
+ ]);
+}
 function confirmEnd(){sheet('¿Finalizar el viaje?',[{p:'Se guardará la posición del vídeo, se apagará la red local y se cerrará el mando. Para volver a conectar, abre VMCinema en la tablet.'},{t:'Finalizar viaje',k:'red',f:()=>cmd('end_journey')},{t:'Seguir en el viaje',f:()=>{}}])}
 function journeySettings(){sheet('Viaje y tablet',[
  {p:'La Wi-Fi sigue activa entre vídeos y cuando cierras Safari.'},
@@ -339,7 +413,12 @@ function timerSettings(){sheet('Temporizador',[
  ])}
  $('tripSettings').onclick=()=>{if(S.ending){S.ending=false;fails=0;startPolling()}else journeySettings()};
  $('retry').onclick=()=>{stopPolling();fails=0;S.ending=false;startPolling()};
+ $('miniPP').onclick=()=>{if(S.id)cmd(S.playing?'pause':'resume')};
+ $('miniOpen').onclick=()=>{tab='remote';shot='';main()};
  $('mute').onclick=()=>cmd('mute');
+ $('restart').onclick=()=>sheet('¿Reiniciar el vídeo?',[{t:'Reproducir desde el principio',k:'acc',f:()=>cmd('restart')},{t:'Cancelar',f:()=>{}}]);
+ $('nowFavorite').onclick=()=>{if(S.id)cmd('favorite',{id:S.id})};
+ $('tripPlan').onclick=travelMenu;
  $('autoBrightness').onclick=()=>cmd('brightness',{v:-1});
  $('brightness').oninput=e=>{drag.brightness=1;fill('brightness')};
  $('brightness').onchange=async e=>{try{await cmd('brightness',{v:e.target.value})}finally{drag.brightness=0}};
