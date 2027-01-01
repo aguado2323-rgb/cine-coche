@@ -139,13 +139,18 @@ async function poll(){const n=sent;try{const s=await get('/api/state');fails=0;i
 async function apply(s){
  if(errNo>=0&&s.errorNo!==errNo&&s.error&&!TAB)toast(s.error);errNo=s.errorNo;S=s;
  if(s.lib!==L.lib){L=await get('/api/library');V={};L.videos.forEach(v=>V[v.id]=v)}
- now();const k=[L.lib,L.folderPath,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext].join('|');if(k!==shot){shot=k;main()}}
+ else if(s.progress!==L.progress){
+  const r=await get('/api/positions');
+  if(S!==s)return;
+  L.videos.forEach(v=>v.pos=r.positions[v.id]||0);L.progress=r.progress;
+ }
+ now();const k=[L.lib,L.progress,L.folderPath,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext].join('|');if(k!==shot){shot=k;main()}}
 const th=(v,bar)=>{const p=v&&v.dur&&v.pos?v.pos/v.dur*100:0;return `<b>${v?esc(v.title[0].toUpperCase()):''}</b>`+(v&&v.thumb?`<img loading="lazy" alt="" src="/api/thumb?id=${v.id}&k=${K}">`:'')+(bar&&p?`<i style="width:${p}%"></i>`:'')};
 let thId;
 function now(){
  const on=!!S.id;$('bat').textContent=S.battery>0?'Tablet '+S.battery+' %':'';
  $('returnVideo').classList.toggle('off',TAB||!on||!S.canReturnToVideo);
- $('lock').classList.toggle('on',S.locked);$('lockT').textContent=S.locked?'Bloqueada · toca para desbloquear':'Bloquear tablet';$('lockI').setAttribute('href',S.locked?'#lk':'#ul');
+ $('lock').classList.toggle('on',S.locked);$('lockT').textContent=S.locked?(S.pinned?'Bloqueada · toca para desbloquear':'Táctil bloqueado · sin fijar en Android'):'Bloquear tablet';$('lockI').setAttribute('href',S.locked?'#lk':'#ul');
  $('play').classList.toggle('off',!on);$('nTh').classList.toggle('off',!on);$('bTr').classList.toggle('off',!on);
  $('nT').textContent=on?S.title:'No hay nada puesto';
  const n=V[S.next];$('nS').textContent=!S.visible?'La app no está en la pantalla de la tablet':on?(n?'Después: '+n.title:''):'Elige una película aquí abajo';
@@ -171,7 +176,7 @@ function main(){
   const vs=L.videos.filter(v=>!f||nz(v.title+' '+v.folder).includes(f));
   const half=f?[]:vs.filter(v=>v.pos&&v.id!==S.id).slice(0,TAB?4:2);
   if(half.length)h+='<h2>Seguir viendo</h2><div class="grid">'+half.map(card).join('')+'</div>';
-  let fo=null;vs.forEach(v=>{if(v.folder!==fo){h+=(fo!==null?'</div>':'')+`<h2>${esc(v.folder)}</h2><div class="grid">`;fo=v.folder}h+=card(v)});
+  let fo=null;vs.forEach(v=>{if((v.group||v.folder)!==fo){h+=(fo!==null?'</div>':'')+`<h2>${esc(v.folder)}</h2><div class="grid">`;fo=v.group||v.folder}h+=card(v)});
   h+=vs.length?'</div>':`<div class="empty">${f?'No hay nada con ese nombre.':L.access===false?'La app no tiene permiso para ver los vídeos. Dáselo en la tablet, en Ajustes > Acceso a los vídeos.':L.folder&&!L.folderOk?'La carpeta elegida ya no está en la tablet. Elige otra con «Cambiar carpeta».':L.folder?'No hay vídeos en esta carpeta. Elige otra con «Cambiar carpeta».':'No se ha encontrado ningún vídeo en la tablet. Cópialos a su memoria, por ejemplo en la carpeta Movies.'}</div>`;
   h+='<div style="text-align:center;padding:26px 0"><button class="pill" data-c="rescan" data-say="Buscando vídeos nuevos">Buscar vídeos nuevos</button></div>';
   $('g').innerHTML=h;return}
@@ -223,7 +228,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  if(d.r)return d.r==='q'?cmd('q_play',{at:d.i,id:d.id}):cmd('l_play',{...li,at:d.i});
  if(d.mv)return cmd(d.mv+'_move',{...li,at:d.i,to:d.to,id:d.id});
  if(d.rm)return cmd(d.rm+'_del',{...li,at:d.i,id:d.id})});
-async function saveQueue(n){const ids=[...S.queue],old=new Set(L.lists.map(p=>p.id));await cmd('l_new',{name:n});const p=L.lists.find(x=>!old.has(x.id));if(!p)return;for(const id of ids)await cmd('l_add',{list:p.id,id});toast('Lista guardada')}
+async function saveQueue(name){
+ const version=S.queueVersion;
+ try{
+  const result=await get('/api/cmd?'+new URLSearchParams({c:'q_save',version,name}),{method:'POST'});
+  const ok=result.errorNo===S.errorNo;
+  await apply(result);
+  toast(ok?'Lista guardada':result.error||'Comprueba la lista');
+ }catch(e){toast('Sin confirmación. Comprueba tus listas al reconectar')}
+}
 $('returnVideo').onclick=()=>cmd('show_video',{id:S.id});
 $('lock').onclick=()=>cmd(S.locked?'unlock':'lock');$('pp').onclick=()=>cmd(S.playing?'pause':'resume');
 $('stop').onclick=()=>sheet('¿Quitar «'+S.title+'»?',[{t:'Quitar de la pantalla',k:'acc',f:()=>cmd('stop')},{t:'Cancelar',f:()=>{}}]);

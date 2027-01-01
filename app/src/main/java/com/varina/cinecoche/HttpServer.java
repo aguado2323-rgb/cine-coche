@@ -72,6 +72,7 @@ class HttpServer {
         switch (path) {
             case "/": send(out, 200, "text/html; charset=utf-8", asset("mando.html"), false); break;
             case "/api/state": json(out, onMain(core::stateJson)); break;
+            case "/api/positions": json(out, onMain(core::positionsJson)); break;
             case "/api/library": json(out, onMain(core::libraryJson)); break;
             case "/api/dirs": json(out, core.lib.browse(u.getQueryParameter("path"))); break;
             case "/api/thumb": {
@@ -96,7 +97,13 @@ class HttpServer {
     private JSONObject onMain(Callable<JSONObject> c) throws Exception {
         FutureTask<JSONObject> t = new FutureTask<>(c);
         core.main.post(t);
-        return t.get(8, TimeUnit.SECONDS);
+        try { return t.get(4, TimeUnit.SECONDS); }
+        catch (TimeoutException | InterruptedException e) {
+            core.main.removeCallbacks(t);
+            t.cancel(false);
+            android.util.Log.w("VMCinema", "Tiempo de espera del mando agotado");
+            throw e;
+        }
     }
 
     private byte[] asset(String n) throws IOException {

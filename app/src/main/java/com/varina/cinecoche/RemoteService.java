@@ -48,9 +48,12 @@ public class RemoteService extends Service {
         @Override public void run() {
             checkWifi();
             long now = SystemClock.elapsedRealtime();
-            if (core.activity != null || core.locked) hiddenSince = now;
+            boolean active = core.activity != null || core.wantPlay;
+            if (active) hiddenSince = now;
+            if (core.activity == null && core.wantPlay) wake.acquire(35000L);
+            else if (wake.isHeld()) wake.release();
             if (now - hiddenSince > 20 * 60000L) { stopSelf(); return; }   // no gastar batería en casa
-            core.main.postDelayed(this, 5000);
+            core.main.postDelayed(this, "ok".equals(wifiState) ? 25000 : 5000);
         }
     };
 
@@ -68,7 +71,7 @@ public class RemoteService extends Service {
         try { http.start(); } catch (Exception e) { core.fail("No se ha podido iniciar el mando: " + e.getMessage()); }
 
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cine:mando");
-        wake.acquire();
+        wake.setReferenceCounted(false);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION);
         f.addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
@@ -95,9 +98,13 @@ public class RemoteService extends Service {
         if (checkSelfPermission(wifiPermission()) != PackageManager.PERMISSION_GRANTED) { set("permission"); return; }
         if (!getSystemService(WifiManager.class).isWifiEnabled()) { set("wifi_off"); return; }
         p2p.requestGroupInfo(ch, g -> {
-            if (g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())) { errors = 0; set("ok"); }
-            else if (g != null) p2p.removeGroup(ch, null);     // un grupo viejo de otra app: fuera, y se crea al siguiente intento
-            else create();
+            if (instance != this || ch == null) return;
+            if (g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())) { ownsGroup = true; errors = 0; set("ok"); }
+            else {
+                ownsGroup = false;
+                if (g != null) set("busy");
+                else create();
+            }
         });
     }
 
@@ -113,7 +120,7 @@ public class RemoteService extends Service {
             @Override public void onFailure(int r) { creating = false; if (++errors > 2) set("error"); }
         });
     }
-    private boolean creating;
+    private boolean creating, ownsGroup;
 
     private void set(String s) {
         String ip = s.equals("ok") ? p2pIp() : null;
@@ -148,8 +155,17 @@ public class RemoteService extends Service {
         core.main.removeCallbacks(tick);
         unregisterReceiver(rx);
         http.stop();
-        if (ch != null) p2p.removeGroup(ch, null);
-        wake.release();
+        if (ch != null && ownsGroup && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED) {
+            WifiP2pManager.Channel channel = ch;
+            p2p.requestGroupInfo(channel, g -> {
+                if (instance == null && g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())
+                        && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED)
+                    p2p.removeGroup(channel, null);
+                channel.close();
+            });
+        } else if (ch != null) ch.close();
+        if (wake.isHeld()) wake.release();
+        super.onDestroy();
         wifiState = "starting";
         ownIp = null;
     }

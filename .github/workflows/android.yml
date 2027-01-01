@@ -16,8 +16,52 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - run: bash gradlew :app:assembleDebug --stacktrace
+      - run: node tests/mando.cjs
+      - name: Compilar para tablet
+        env:
+          VM_KEYSTORE_BASE64: ${{ github.ref == 'refs/heads/main' && secrets.VM_KEYSTORE_BASE64 || '' }}
+          VM_STORE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.VM_STORE_PASSWORD || '' }}
+          VM_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.VM_KEY_PASSWORD || '' }}
+        run: |
+          set -eu
+          if [[ -n "$VM_KEYSTORE_BASE64" && -n "$VM_STORE_PASSWORD" ]]; then
+            mkdir -p firma
+            trap 'rm -f firma/cinecoche.jks' EXIT
+            printf '%s' "$VM_KEYSTORE_BASE64" | base64 -d > firma/cinecoche.jks
+            export VM_KEY_PASSWORD="${VM_KEY_PASSWORD:-$VM_STORE_PASSWORD}"
+            bash gradlew :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk VMCinema-1.2.apk
+          else
+            bash gradlew :app:assemblePreview
+            cp app/build/outputs/apk/preview/app-preview.apk VMCinema-1.2-prueba.apk
+          fi
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs VMCinema*.apk
+          "${tools%/*}/aapt" dump badging VMCinema*.apk | grep -E '^(package:|native-code:|application-label:)'
+          sha256sum VMCinema*.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: VMCinema-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: VMCinema
+          path: |
+            VMCinema*.apk
+            SHA256SUMS
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publicar 1.2]'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VMCinema
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SHA256SUMS
+          if [[ -f VMCinema-1.2-prueba.apk ]]; then
+            gh release create v1.2-prueba VMCinema*.apk SHA256SUMS --target "$GITHUB_SHA" --prerelease --title "VMCinema 1.2 · Prueba ARM64" --notes "Instalación independiente. Conserva la app original. Fuerza su detención antes de abrir la prueba para liberar el puerto del mando. Configura el PIN y vuelve a escanear los QR. Incluye Volver a ver, recuperación en pausa, mejoras de bloqueo, listas, progreso y wifi."
+          else
+            gh release create v1.2 VMCinema*.apk SHA256SUMS --target "$GITHUB_SHA" --title "VMCinema 1.2" --notes "ARM64. Volver a ver desde el iPhone, recuperación en pausa, mejoras de bloqueo, listas, progreso y wifi."
+          fi

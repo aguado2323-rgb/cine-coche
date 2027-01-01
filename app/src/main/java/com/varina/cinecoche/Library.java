@@ -38,6 +38,10 @@ class Library {
     volatile Map<String, Video> byId = Collections.emptyMap();
     /** Cambia cada vez que hay algo nuevo que enseñar. */
     volatile int version = 1;
+    Runnable onScanned;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(2);
+    synchronized void invalidate() { version++; }
     private volatile int scanNo;
     /** Carpeta elegida para las películas, o null para buscar en toda la tablet. */
     volatile String folder;
@@ -61,6 +65,7 @@ class Library {
             } else for (StorageVolume v : volumes()) walk(v.getDirectory(), v.getDirectory(), v.getDescription(ctx), out, 0);
             Collections.sort(out, (a, b) -> {
                 int c = natural(a.folder, b.folder);
+                if (c == 0) c = new File(a.path).getParent().compareTo(new File(b.path).getParent());
                 if (c == 0) c = natural(a.title, b.title);
                 return c != 0 ? c : a.path.compareTo(b.path);
             });
@@ -73,15 +78,25 @@ class Library {
             }
             boolean same = out.size() == videos.size();
             for (int i = 0; same && i < out.size(); i++) same = out.get(i).id.equals(videos.get(i).id);
+            if (no != scanNo) return;
             byId = m;
             videos = out;
-            if (!same) version++;
+            if (!same) invalidate();
+            main.post(() -> { if (no == scanNo && onScanned != null) onScanned.run(); });
+            pruneCache(m);
             // Aparte, para que una miniatura lenta no retrase el cambio de carpeta.
             thumbExec.execute(() -> {
                 for (Video v : out) {
                     if (no != scanNo) return;
                     // Hay ficheros con los que Android se queda colgado: a los 30 s se pasa al siguiente.
-                    Thread t = new Thread(() -> makeThumb(v), "miniatura");
+                    if (thumbFile(v.id).exists() && new File(thumbs, v.id + ".dur").exists()) continue;
+                    if (!slots.tryAcquire()) {
+                        android.util.Log.w("VMCinema", "Miniaturas ocupadas, reintentar al actualizar");
+                        return;
+                    }
+                    Thread t = new Thread(() -> {
+                        try { makeThumb(v); } finally { slots.release(); }
+                    }, "miniatura");
                     t.setPriority(Thread.MIN_PRIORITY);
                     t.start();
                     try { t.join(30000); } catch (InterruptedException e) { return; }
@@ -90,9 +105,29 @@ class Library {
         });
     }
 
+    private void pruneCache(Map<String, Video> active) {
+        File[] files = thumbs.listFiles();
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - 7L * 86400000;
+        long bytes = 0;
+        List<File> unused = new ArrayList<>();
+        for (File f : files) {
+            String name = f.getName();
+            if (!name.endsWith(".jpg") && !name.endsWith(".dur")) continue;
+            bytes += f.length();
+            if (!active.containsKey(name.substring(0, name.length()-4))) unused.add(f);
+        }
+        unused.sort(Comparator.comparingLong(File::lastModified));
+        for (File f : unused) {
+            if (bytes <= 128L * 1024 * 1024 && f.lastModified() >= cutoff) break;
+            long size = f.length();
+            if (f.delete()) bytes -= size;
+        }
+    }
+
     void setFolder(String path) {
         folder = path;
-        version++;
+        invalidate();
         rescan();
     }
 
@@ -244,6 +279,6 @@ class Library {
         try (FileOutputStream o = new FileOutputStream(d)) { o.write(Long.toString(dur).getBytes()); } catch (Exception ignored) { }
         v.dur = dur;
         v.thumb = jpg.length > 0;
-        version++;
+        invalidate();
     }
 }
