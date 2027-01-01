@@ -76,6 +76,9 @@ public class MainActivity extends Activity {
         else if (!Environment.isExternalStorageManager()) openPanel("setup");
         else if (panelName.equals("setup")) openPanel("setup");
         onLockChanged();
+        if (core.locked && !pinned()) h.post(() -> {
+            if (core.activity == this && core.locked && !pinned()) lockHere();
+        });
     }
 
     @Override protected void onStop() {
@@ -117,7 +120,10 @@ public class MainActivity extends Activity {
 
     boolean pinned() { return getSystemService(ActivityManager.class).getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE; }
 
-    private void lockHere() {
+    void lockHere() {
+        if (core.prefs.getString("pin", null) == null || panelName.equals("pin")) {
+            core.fail("Termina de configurar el PIN en la tablet"); return;
+        }
         core.setLocked(true);
         // Fijar la app impide además salir con los gestos de Android y bajar las notificaciones.
         if (!pinned()) try { startLockTask(); } catch (Exception ignored) { }
@@ -304,7 +310,7 @@ public class MainActivity extends Activity {
         if (showLibrary) controls.setVisibility(View.GONE);
         title.setText(core.current == null ? "" : core.current.title);
         playBtn.setImageResource(core.wantPlay ? R.drawable.ic_pause : R.drawable.ic_play);
-        if (core.wantPlay || core.locked) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (core.wantPlay) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (panelName.equals("connect") && !connectKey().equals(panelKey)) openPanel("connect");
         progress();
@@ -325,9 +331,20 @@ public class MainActivity extends Activity {
     void closePanel() { panel.setVisibility(View.GONE); panel.removeAllViews(); panelName = ""; }
     private void closePanelUnlessPin() { if (!panelName.equals("pin")) closePanel(); }
 
+    boolean canReturnToVideo() {
+        return showLibrary && core.current != null && !core.locked && panelName.isEmpty();
+    }
+
+    void returnToVideo() {
+        if (!canReturnToVideo()) return;
+        showLibrary = false;
+        refresh();
+        showControls(true);
+    }
+
     void openPanel(String name) {
         if (core.locked && !name.equals("pin")) return;
-        if (name.equals("video")) { if (core.current != null) { showLibrary = false; refresh(); showControls(true); } return; }
+        if (name.equals("video")) { returnToVideo(); return; }
         if (name.equals("lock")) { lockHere(); return; }
         if (name.equals("exit")) { leave(); return; }
         View v;
@@ -455,6 +472,7 @@ public class MainActivity extends Activity {
                 case "wifi_off": msg = "La wifi de la tablet está apagada. Enciéndela, aunque no haya ninguna red cerca."; btn = "Encender wifi";
                     act = () -> open(new Intent(Settings.Panel.ACTION_WIFI)); break;
                 case "permission": msg = "Falta el permiso para crear la wifi de la tablet."; btn = "Dar permiso"; act = () -> openPanel("setup"); break;
+                case "busy": msg = "Otra aplicación está usando Wi-Fi Direct. Cierra esa conexión para crear la red de VMCinema."; break;
                 case "starting": msg = "Creando la wifi de la tablet…"; break;
                 default: msg = "Esta tablet no ha podido crear su propia wifi. Activa «Compartir internet» en el iPhone, conecta la tablet a él y vuelve aquí.";
             }

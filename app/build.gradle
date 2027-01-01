@@ -3,21 +3,37 @@ def ks = rootProject.file("firma/cinecoche.jks")
 android {
     namespace "com.varina.cinecoche"
     compileSdk 36
+    buildFeatures { buildConfig true }
     defaultConfig {
         applicationId "com.varina.cinecoche"
         minSdk 30
         targetSdk 34
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
     }
-    // La clave no está en el repositorio. Sin ella se compila con la de depuración,
-    // pero Android no deja actualizar encima de una app firmada con otra clave.
-    if (ks.exists()) signingConfigs { release { storeFile ks; storePassword "cinecoche"; keyAlias "cine"; keyPassword "cinecoche" } }
-    def firma = ks.exists() ? signingConfigs.release : signingConfigs.debug
+    def pass = providers.gradleProperty("VM_STORE_PASSWORD").orElse(providers.environmentVariable("VM_STORE_PASSWORD")).orNull
+    def keyPass = providers.gradleProperty("VM_KEY_PASSWORD").orElse(providers.environmentVariable("VM_KEY_PASSWORD")).getOrElse(pass ?: "")
+    if (ks.exists() && pass) signingConfigs {
+        release { storeFile ks; storePassword pass; keyAlias "cine"; keyPassword keyPass }
+    }
     buildTypes {
-        // x86_64 solo para el emulador; la tablet es arm64
-        debug { signingConfig firma; ndk { abiFilters "x86_64" } }
-        release { signingConfig firma; ndk { abiFilters "arm64-v8a" } }
+        debug { applicationIdSuffix ".debug"; ndk { abiFilters "x86_64" } }
+        preview {
+            applicationIdSuffix ".preview"
+            versionNameSuffix "-prueba"
+            signingConfig signingConfigs.debug
+            debuggable false
+            ndk { abiFilters "arm64-v8a" }
+        }
+        release {
+            if (ks.exists() && pass) signingConfig signingConfigs.release
+            ndk { abiFilters "arm64-v8a" }
+        }
+    }
+    tasks.configureEach { t ->
+        if (t.name == "preReleaseBuild") t.doFirst {
+            if (!ks.exists() || !pass) throw new GradleException("Falta la firma de producción de VMCinema")
+        }
     }
     compileOptions { sourceCompatibility 17; targetCompatibility 17 }
 }

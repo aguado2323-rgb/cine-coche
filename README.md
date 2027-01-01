@@ -17,10 +17,22 @@ la pantalla y se maneja desde el navegador de un iPhone, sin internet y sin inst
 Hace falta JDK 17 o posterior y el SDK de Android 36.
 
     ./gradlew assembleRelease   # APK para la tablet (arm64)
+    ./gradlew assemblePreview   # ARM64, instalación independiente de prueba
     ./gradlew assembleDebug     # APK para el emulador (x86_64)
 
 Para poder instalar una versión nueva encima de la anterior hay que copiar la clave de firma a `firma/cinecoche.jks`.
-Esa clave no se sube al repositorio.
+Configura VM_STORE_PASSWORD y, si difiere, VM_KEY_PASSWORD en ~/.gradle/gradle.properties.
+En Actions usa los secretos VM_KEYSTORE_BASE64, VM_STORE_PASSWORD y opcionalmente VM_KEY_PASSWORD.
+Sin firma de producción se publica únicamente la variante independiente de prueba.
+No subas la clave al repositorio.
+
+## Probar la versión 1.2
+
+Fuerza la detención de la otra versión antes de abrir VMCinema Prueba, ya que las dos usan el puerto 8080.
+Configura un PIN, concede permisos y escanea los QR de la nueva instalación. Cada versión mantiene sus propios datos.
+Abre una película y vuelve a la biblioteca en la tablet. En el mando toca «Volver a ver en la tablet».
+Comprueba que se conserva la posición y el estado de pausa. Tras cerrar el proceso, el vídeo se recupera en pausa.
+El bloqueo táctil y la fijación de pantalla son distintos. Acepta en Android el aviso de fijación y confirma el estado en el mando.
 
 ## Instalar y usar
 
@@ -41,3 +53,4 @@ El mando solo consulta el estado de la tablet cuando la página está visible. A
 La red `DIRECT-tv-VMCinema` puede seguir apareciendo conectada en iOS: la asociación Wi-Fi la administra el sistema operativo, no la página. No se desconecta la red de la tablet al ocultar el mando.
 
 Pruebas del ciclo de vida del mando: `node --test tests/mando-lifecycle.test.cjs`.
+

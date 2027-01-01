@@ -54,11 +54,24 @@ class Core {
     /** Lo que ya ha sonado desde la cola, para "repetir todo". */
     private final List<String> played = new ArrayList<>();
 
+    private final AudioFocusRequest focus;
+    private boolean hasFocus, resumeOnGain;
+    private String restoreId;
+    private int restoredAudio = -1, restoredSubs = -2;
+    private int progressVersion;
+    private String queueVersion = random(12);
+    private String lastSession;
+    private List<String> previousQueue = Collections.emptyList();
+
     Core(Context c) {
         ctx = c;
         prefs = c.getSharedPreferences("cine", Context.MODE_PRIVATE);
         lib = new Library(c, prefs.getString("folder", null));
         audio = c.getSystemService(AudioManager.class);
+        focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build())
+            .setOnAudioFocusChangeListener(this::audioChanged, main).build();
         String t = prefs.getString("token", null);
         if (t == null) prefs.edit().putString("token", t = random(16)).apply();
         token = t;
@@ -68,6 +81,82 @@ class Core {
         vlc = new LibVLC(c, new ArrayList<>(Arrays.asList("--audio-time-stretch", "--audio-language=spa,es")));
         mp = new MediaPlayer(vlc);
         mp.setEventListener(this::onVlc);
+        loadSession();
+        lib.onScanned = this::restoreSession;
+    }
+
+    private void audioChanged(int change) {
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            if (resumeOnGain && attached && current != null) toggle(true);
+            return;
+        }
+        boolean transientLoss = change != AudioManager.AUDIOFOCUS_LOSS;
+        boolean resume = transientLoss && (wantPlay || resumeOnGain);
+        if (wantPlay) { wantPlay = false; mp.pause(); savePos(); changed(); }
+        resumeOnGain = resume;
+        if (!transientLoss) abandonFocus();
+    }
+
+    private boolean takeFocus() {
+        if (!hasFocus) hasFocus = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if (!hasFocus) { wantPlay = false; fail("Audio ocupado. Pulsa reproducir para volver a intentar"); }
+        return hasFocus;
+    }
+
+    private void abandonFocus() {
+        resumeOnGain = false;
+        if (hasFocus) audio.abandonAudioFocusRequest(focus);
+        hasFocus = false;
+    }
+
+    private void loadSession() {
+        try {
+            JSONObject o = new JSONObject(prefs.getString("session", "{}"));
+            restoreId = o.optString("id", null);
+            locked = o.optBoolean("locked") && prefs.contains("pin");
+            restoredAudio = o.optInt("audio", -1);
+            restoredSubs = o.optInt("subs", -2);
+            JSONArray q = o.optJSONArray("queue"), h = o.optJSONArray("played");
+            if (q != null) for (int j=0;j<q.length();j++) queue.add(q.getString(j));
+            if (h != null) for (int j=0;j<h.length();j++) played.add(h.getString(j));
+        } catch (JSONException e) { android.util.Log.w("VMCinema","Sesión dañada", e); }
+    }
+
+    private void saveSession() {
+        if (!queue.equals(previousQueue)) {
+            previousQueue = new ArrayList<>(queue);
+            queueVersion = random(12);
+        }
+        try {
+            String json = new JSONObject().put("id", current == null ? restoreId : current.id)
+                .put("queue", new JSONArray(queue)).put("played", new JSONArray(played))
+                .put("locked", locked).put("audio", restoredAudio).put("subs", restoredSubs).toString();
+            if (!json.equals(lastSession)) {
+                prefs.edit().putString("session", json).apply();
+                lastSession = json;
+            }
+        } catch (JSONException e) { android.util.Log.w("VMCinema","Error al guardar sesión", e); }
+    }
+
+    private void restoreSession() {
+        if (current != null) {
+            Library.Video updated = lib.byId.get(current.id);
+            if (updated != null && !updated.path.equals(current.path)) {
+                current = updated;
+                changed();
+            }
+            return;
+        }
+        if (restoreId == null) return;
+        Library.Video v = lib.byId.get(restoreId);
+        if (v == null) return;
+        current = v;
+        restoreId = null;
+        lastPos = prefs.getLong("pos_" + v.id, 0);
+        lastDur = v.dur;
+        wantPlay = false;
+        if (attached) open();
+        changed();
     }
 
     static String random(int n) {
@@ -94,6 +183,10 @@ class Core {
                 buffering = e.getBuffering() < 100f;
                 break;
             case MediaPlayer.Event.Vout:
+                if (opened && e.getVoutCount() > 0) {
+                    if (restoredAudio >= 0 && mp.getAudioTrack() != restoredAudio) mp.setAudioTrack(restoredAudio);
+                    if (restoredSubs >= -1 && mp.getSpuTrack() != restoredSubs) mp.setSpuTrack(restoredSubs);
+                }
                 if (pauseOnVout && e.getVoutCount() > 0) { pauseOnVout = false; mp.pause(); }
                 break;
             case MediaPlayer.Event.EndReached:
@@ -119,7 +212,10 @@ class Core {
         if (!new File(v.path).exists()) { fail("Ya no está en la tablet: «" + v.title + "»"); lib.rescan(); return; }
         savePos();
         if (from < 0) from = prefs.getLong("pos_" + v.id, 0);
+        restoreId = null;
+        restoredAudio = -1; restoredSubs = -2;
         current = v;
+        saveSession();
         lastPos = from;
         lastDur = v.dur;
         wantPlay = true;
@@ -138,18 +234,20 @@ class Core {
         pauseOnVout = !wantPlay;
         opened = true;
         lastSaved = lastPos;
-        audio.requestAudioFocus(new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()).build());
+        if (wantPlay && !takeFocus()) { opened = false; return; }
+        if (!wantPlay) mp.setVolume(0);
+        else mp.setVolume(100);
         mp.play();
     }
 
     void toggle(boolean play) {
         if (current == null) return;
+        resumeOnGain = false;
         wantPlay = play;
+        if (!play) abandonFocus();
         if (!attached) { if (play) bringToFront(); }
         else if (!opened) open();
-        else if (play) { pauseOnVout = false; mp.play(); }
+        else if (play && takeFocus()) { pauseOnVout = false; mp.setVolume(100); mp.play(); }
         else { mp.pause(); savePos(); }
         changed();
     }
@@ -161,6 +259,7 @@ class Core {
         ms = Math.max(0, ms);
         lastPos = ms;
         if (opened) mp.setTime(ms);
+        savePos();
         changed();
     }
 
@@ -175,6 +274,7 @@ class Core {
         if (lastPos < 10000 || (d > 0 && lastPos > d * 95 / 100)) e.remove("pos_" + current.id);
         else e.putLong("pos_" + current.id, lastPos);
         e.apply();
+        progressVersion++;
     }
 
     void stop() {
@@ -182,12 +282,16 @@ class Core {
         opened = false;
         mp.stop();
         current = null;
+        restoreId = null;
+        abandonFocus();
+        saveSession();
         wantPlay = false;
         changed();
     }
 
     private void onEnd() {
         if (current == null) return;
+        progressVersion++;
         prefs.edit().remove("pos_" + current.id).apply();
         lastPos = 0;
         if (repeat.equals("one")) { play(current, 0); return; }
@@ -276,7 +380,7 @@ class Core {
 
     private void saveLists() {
         try { prefs.edit().putString("lists", listsJson().toString()).apply(); } catch (JSONException ignored) { }
-        lib.version++;
+        lib.invalidate();
     }
 
     // ---- Pantalla y bloqueo ------------------------------------------------------------------
@@ -294,6 +398,8 @@ class Core {
         opened = false;
         mp.stop();
         mp.detachViews();
+        abandonFocus();
+        saveSession();
         attached = false;
         activity = null;
         if (locked) guard(0);
@@ -327,6 +433,7 @@ class Core {
 
     void setLocked(boolean on) {
         locked = on;
+        saveSession();
         if (activity != null) activity.onLockChanged();
         else if (on) guard(0);
         changed();
@@ -344,20 +451,23 @@ class Core {
         int at = i(q.get("at"), -1), to = i(q.get("to"), -1);
         switch (c) {
             case "play": if (v == null) fail("Ese vídeo ya no está"); else playNow(v, l(q.get("from"), -1)); break;
+            case "show_video":
+                if (activity != null && current != null && current.id.equals(id)) activity.returnToVideo();
+                break;
             case "resume": toggle(true); break;
             case "pause": toggle(false); break;
             case "seek": seek(l(q.get("ms"), pos())); break;
             case "skip": seek(pos() + l(q.get("ms"), 0)); break;
             case "next": next(false); break;
             case "stop": played.clear(); stop(); break;
-            case "lock": setLocked(true); break;
-            case "unlock": setLocked(false); break;
+            case "lock": if (activity != null) activity.lockHere(); else fail("Abre VMCinema en la tablet"); break;
+            case "unlock": if (activity != null) activity.unlockHere(); else setLocked(false); break;
             case "volume":
                 audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.max(0, Math.min(i(q.get("v"), 5),
                     audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))), 0);
                 break;
-            case "audio": if (opened) mp.setAudioTrack(i(q.get("t"), -1)); break;
-            case "subs": if (opened) mp.setSpuTrack(i(q.get("t"), -1)); break;
+            case "audio": if (opened) mp.setAudioTrack(restoredAudio = i(q.get("t"), -1)); break;
+            case "subs": if (opened) mp.setSpuTrack(restoredSubs = i(q.get("t"), -1)); break;
             case "repeat":
                 repeat = Arrays.asList("one", "all").contains(q.get("v")) ? q.get("v") : "off";
                 prefs.edit().putString("repeat", repeat).apply();
@@ -377,6 +487,19 @@ class Core {
                 }
                 break;
             case "q_clear": queue.clear(); break;
+            case "q_save": {
+                if (queue.isEmpty() || !queueVersion.equals(q.get("version"))) {
+                    fail("La cola ha cambiado. Vuelve a guardarla"); break;
+                }
+                Playlist n = new Playlist();
+                n.id = random(8);
+                n.name = name(q);
+                n.items.addAll(queue);
+                lists.add(n);
+                saveLists();
+                queueVersion = random(12);
+                break;
+            }
             case "l_new": {
                 Playlist n = new Playlist();
                 n.id = random(8);
@@ -405,6 +528,7 @@ class Core {
             // Solo desde la propia tablet; ver HttpServer.
             case "ui": if (activity != null) activity.openPanel(q.getOrDefault("v", "")); break;
         }
+        saveSession();
         changed();
     }
 
@@ -423,7 +547,10 @@ class Core {
 
     JSONObject stateJson() throws JSONException {
         JSONObject o = new JSONObject();
+        o.put("queueVersion", queueVersion).put("progress", progressVersion)
+            .put("pinned", activity != null && activity.pinned());
         o.put("lib", lib.version).put("locked", locked).put("visible", activity != null)
+            .put("canReturnToVideo", activity != null && activity.canReturnToVideo())
             .put("vol", audio.getStreamVolume(AudioManager.STREAM_MUSIC))
             .put("volMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             .put("repeat", repeat).put("autoNext", autoNext).put("error", error).put("errorNo", errorNo)
@@ -449,13 +576,22 @@ class Core {
         return a;
     }
 
+    JSONObject positionsJson() throws JSONException {
+        JSONObject positions = new JSONObject();
+        for (Library.Video v : lib.videos) {
+            long pos = prefs.getLong("pos_" + v.id, 0);
+            if (pos > 0) positions.put(v.id, pos);
+        }
+        return new JSONObject().put("progress", progressVersion).put("positions", positions);
+    }
+
     JSONObject libraryJson() throws JSONException {
         JSONArray a = new JSONArray();
-        JSONObject r = new JSONObject().put("lib", lib.version).put("access", android.os.Environment.isExternalStorageManager());
+        JSONObject r = new JSONObject().put("progress", progressVersion).put("lib", lib.version).put("access", android.os.Environment.isExternalStorageManager());
         String folder = lib.folder;
         if (folder != null) r.put("folder", new File(folder).getName()).put("folderPath", folder).put("folderOk", new File(folder).isDirectory());
         for (Library.Video v : lib.videos)
-            a.put(new JSONObject().put("id", v.id).put("title", v.title).put("folder", v.folder).put("dur", v.dur)
+            a.put(new JSONObject().put("id", v.id).put("title", v.title).put("group", Long.toHexString(Library.hash(folder(v)))).put("folder", v.folder).put("dur", v.dur)
                 .put("thumb", v.thumb).put("pos", prefs.getLong("pos_" + v.id, 0)));
         return r.put("videos", a).put("lists", listsJson());
     }
