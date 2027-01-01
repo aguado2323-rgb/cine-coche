@@ -23,7 +23,7 @@ Hace falta JDK 17 o posterior y el SDK de Android 36.
 Para poder instalar una versión nueva encima de la anterior hay que copiar la clave de firma a `firma/cinecoche.jks`.
 Configura VM_STORE_PASSWORD y, si difiere, VM_KEY_PASSWORD en ~/.gradle/gradle.properties.
 En Actions usa los secretos VM_KEYSTORE_BASE64, VM_STORE_PASSWORD y opcionalmente VM_KEY_PASSWORD.
-Sin firma de producción se publica únicamente la variante independiente de prueba.
+La publicación estable requiere firma de producción. Las ramas de desarrollo generan un APK independiente para validación.
 No subas la clave al repositorio.
 
 ## Probar las versiones de prueba

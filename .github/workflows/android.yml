@@ -31,6 +31,9 @@ jobs:
             export VM_KEY_PASSWORD="${VM_KEY_PASSWORD:-$VM_STORE_PASSWORD}"
             bash gradlew :app:assembleRelease
             cp app/build/outputs/apk/release/app-release.apk VMCinema-1.5.apk
+          elif [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "::error::Falta configurar VM_KEYSTORE_BASE64 o VM_STORE_PASSWORD para firmar VMCinema."
+            exit 1
           else
             bash gradlew :app:assemblePreview
             cp app/build/outputs/apk/preview/app-preview.apk VMCinema-1.5-prueba.apk
@@ -60,8 +63,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c SHA256SUMS
-          if [[ -f VMCinema-1.5-prueba.apk ]]; then
-            gh release create v1.5-prueba VMCinema*.apk SHA256SUMS --target "$GITHUB_SHA" --title "VMCinema 1.5 · Prueba ARM64" --notes "Instalación independiente. Conserva la app original. Fuerza su detención antes de abrir la prueba para liberar el puerto del mando. Configura el PIN y vuelve a escanear los QR. Mando disponible incluso al terminar la película. Nuevo mando, favoritos, historial, selección por duración del viaje, temporizador, brillo, batería y reconexión. Si la prueba anterior tiene otra firma, hay que desinstalarla antes."
-          else
-            gh release create v1.5 VMCinema*.apk SHA256SUMS --target "$GITHUB_SHA" --title "VMCinema 1.5" --notes "ARM64. Sesiones de viaje sin caducidad, nuevo mando, favoritos, historial, selección por duración, temporizador, brillo, batería y reconexión."
-          fi
+          test -f VMCinema-1.5.apk
+          gh release create v1.5 VMCinema-1.5.apk SHA256SUMS --target "$GITHUB_SHA" --latest --title "VMCinema 1.5" --notes "Android ARM64. Mando disponible entre vídeos, envío desde iPhone, favoritos, selección por duración, temporizador, brillo y límite de volumen."
