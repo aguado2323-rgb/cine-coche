@@ -1,0 +1,29 @@
+name: Publicar VMCinema 1.2 como última versión
+on:
+  push:
+    branches: [codex/publicar-1.2]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirmar el APK y actualizar la publicación existente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v1.2-prueba
+          apk=VMCinema-1.2-prueba.apk
+          gh release download "$tag" -p "$apk" -p SHA256SUMS
+          sha256sum -c SHA256SUMS
+          test "$(stat -c %s "$apk")" = 28364547
+          id=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .id)
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F prerelease=false -f make_latest=true -f name="VMCinema 1.2 · ARM64" --jq '[.tag_name,.prerelease,.draft,.html_url]'
+          gh api "repos/$GH_REPO/releases/latest" > latest.json
+          jq -e --arg tag "$tag" --arg apk "$apk" '.tag_name==$tag and .prerelease==false and .draft==false and any(.assets[]; .name==$apk and .state=="uploaded")' latest.json
+          jq -r '.html_url, .assets[].browser_download_url' latest.json
+          mkdir check
+          gh release download -p "$apk" -D check
+          cmp "$apk" "check/$apk"
