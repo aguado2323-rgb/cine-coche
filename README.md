@@ -26,7 +26,7 @@ En Actions usa los secretos VM_KEYSTORE_BASE64, VM_STORE_PASSWORD y opcionalment
 Sin firma de producción se publica únicamente la variante independiente de prueba.
 No subas la clave al repositorio.
 
-## Probar la versión 1.2
+## Probar las versiones de prueba
 
 Fuerza la detención de la otra versión antes de abrir VMCinema Prueba, ya que las dos usan el puerto 8080.
 Configura un PIN, concede permisos y escanea los QR de la nueva instalación. Cada versión mantiene sus propios datos.
@@ -54,3 +54,15 @@ La red `DIRECT-tv-VMCinema` puede seguir apareciendo conectada en iOS: la asocia
 
 Pruebas del ciclo de vida del mando: `node --test tests/mando-lifecycle.test.cjs`.
 
+
+
+## Viaje activo (1.3)
+
+- Abrir VMCinema inicia una sesión de viaje. No hace falta conectar el cargador; la Wi-Fi local sigue activa al terminar un vídeo o cerrar Safari.
+- El mando puede volver a conectarse y elegir otro vídeo. Android o iOS pueden desconectar la Wi-Fi por sus políticas de ahorro; conserva el permiso para volver a abrir la pantalla de la tablet y, si es necesario, vuelve a seleccionar la red en Ajustes del iPhone.
+- En **Viaje y tablet** se puede mantener disponible el mando con la pantalla apagada (activado inicialmente). Esto mantiene despierto el procesador y consume batería. Desactívalo si prefieres ahorrar, aunque la reconexión con pantalla apagada puede demorarse.
+- El temporizador pausa al vencer o para al terminar el vídeo. Nunca desconecta el mando.
+- **Finalizar viaje** guarda el progreso, detiene el vídeo, desbloquea la tablet, cierra VMCinema y apaga su red Wi-Fi Direct. También está en la notificación de Android. Volver a abrir la app empieza otra sesión.
+- Brillo de la ventana de VMCinema, silenciar, avisos de batería y carga se controlan desde el mando. El modo automático de brillo usa el ajuste del sistema.
+- Pruebas necesarias en dispositivo: conexión tras acabar un vídeo, iPhone bloqueado y desbloqueado, tablet con pantalla apagada, finalización explícita y nuevo viaje, red sin internet.
+- Si no hay clave de producción, la compilación de prueba usa el paquete separado y la firma de depuración de CI. Puede ser necesario desinstalar la prueba anterior si la firma es distinta; no desinstales la aplicación original.

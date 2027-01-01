@@ -25,7 +25,34 @@ public class RemoteService extends Service {
     private WifiP2pManager.Channel ch;
     private PowerManager.WakeLock wake;
     private int errors;
-    private long hiddenSince;
+    private boolean ending;
+    static final String END_ACTION = "com.varina.cinecoche.END_JOURNEY";
+    private final Runnable finish = () -> stopSelf();
+
+    boolean isEnding() { return ending; }
+
+    /** Da tiempo a responder al mando antes de cerrar HTTP y quitar la red. */
+    void endJourney() {
+        if (ending) return;
+        ending = true;
+        core.cancelTimer();
+        core.stop();
+        if (core.activity != null) {
+            core.activity.unlockHere();
+            core.activity.leave();
+        } else core.setLocked(false);
+        updateWake();
+        core.main.removeCallbacks(tick);
+        core.main.postDelayed(finish, 1500);
+    }
+
+    void updateWake() {
+        if (wake == null) return;
+        boolean keep = JourneyPolicy.keepCpuAwake(ending, core.screenOn(),
+            core.prefs.getBoolean("keepRemoteWhenScreenOff", true));
+        if (keep && !wake.isHeld()) wake.acquire();
+        else if (!keep && wake.isHeld()) wake.release();
+    }
 
     static String password(Core c) {
         String p = c.prefs.getString("wifiPass", null);
@@ -36,9 +63,11 @@ public class RemoteService extends Service {
     private final BroadcastReceiver rx = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
+                updateWake();
                 // Botón de encendido con la pantalla bloqueada y una película puesta: se vuelve a encender.
-                if (core.locked && core.current != null && core.wantPlay) core.main.postDelayed(core::bringToFront, 300);
-            } else if (WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(i.getAction())
+                if (!ending && core.locked && core.current != null && core.wantPlay) core.main.postDelayed(() -> { if (!ending && core.locked && core.wantPlay) core.bringToFront(); }, 300);
+            } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) updateWake();
+            else if (WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(i.getAction())
                 || WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(i.getAction())) checkWifi();
             else core.lib.rescan();
         }
@@ -46,13 +75,10 @@ public class RemoteService extends Service {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            if (ending) return;
             checkWifi();
-            long now = SystemClock.elapsedRealtime();
-            boolean active = core.activity != null || core.wantPlay;
-            if (active) hiddenSince = now;
-            if (core.activity == null && core.wantPlay) wake.acquire(35000L);
-            else if (wake.isHeld()) wake.release();
-            if (now - hiddenSince > 20 * 60000L) { stopSelf(); return; }   // no gastar batería en casa
+            core.checkTimer();
+            updateWake();
             core.main.postDelayed(this, "ok".equals(wifiState) ? 25000 : 5000);
         }
     };
@@ -63,9 +89,13 @@ public class RemoteService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("mando", "Mando a distancia", NotificationManager.IMPORTANCE_LOW));
         Notification n = new Notification.Builder(this, "mando").setSmallIcon(R.drawable.ic_play)
-            .setContentTitle("VMCinema").setContentText("El mando del iPhone está disponible")
+            .setContentTitle("VMCinema · Viaje activo").setContentText("Mando disponible incluso entre vídeos")
+            .setOngoing(true)
+            .addAction(new Notification.Action.Builder(R.drawable.ic_play, "Finalizar viaje",
+                PendingIntent.getService(this, 1, new Intent(this, RemoteService.class).setAction(END_ACTION),
+                    PendingIntent.FLAG_IMMUTABLE)).build())
             .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build();
-        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK | ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
 
         http = new HttpServer(core);
         try { http.start(); } catch (Exception e) { core.fail("No se ha podido iniciar el mando: " + e.getMessage()); }
@@ -73,6 +103,7 @@ public class RemoteService extends Service {
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cine:mando");
         wake.setReferenceCounted(false);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
         f.addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION);
         f.addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION);
         registerReceiver(rx, f);
@@ -82,7 +113,6 @@ public class RemoteService extends Service {
         registerReceiver(rx, m);
 
         p2p = getSystemService(WifiP2pManager.class);
-                hiddenSince = SystemClock.elapsedRealtime();
         tick.run();
     }
 
@@ -92,16 +122,16 @@ public class RemoteService extends Service {
 
     @SuppressWarnings("MissingPermission")
     void checkWifi() {
+        if (ending) return;
         if (p2p == null || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT)) { set("unsupported"); return; }
         if (ch == null) { creating = false; ch = p2p.initialize(this, getMainLooper(), () -> ch = null); }
         if (ch == null) { set("error"); return; }
         if (checkSelfPermission(wifiPermission()) != PackageManager.PERMISSION_GRANTED) { set("permission"); return; }
         if (!getSystemService(WifiManager.class).isWifiEnabled()) { set("wifi_off"); return; }
         p2p.requestGroupInfo(ch, g -> {
-            if (instance != this || ch == null) return;
-            if (g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())) { ownsGroup = true; errors = 0; set("ok"); }
+            if (instance != this || ch == null || ending) return;
+            if (g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())) { errors = 0; set("ok"); }
             else {
-                ownsGroup = false;
                 if (g != null) set("busy");
                 else create();
             }
@@ -110,7 +140,7 @@ public class RemoteService extends Service {
 
     @SuppressWarnings("MissingPermission")
     private void create() {
-        if (creating) return;
+        if (creating || ending) return;
         creating = true;
         // Nombre y clave fijos: el iPhone la recuerda y entra solo en los siguientes viajes.
         WifiP2pConfig cfg = new WifiP2pConfig.Builder().setNetworkName(SSID).setPassphrase(password(core))
@@ -120,7 +150,7 @@ public class RemoteService extends Service {
             @Override public void onFailure(int r) { creating = false; if (++errors > 2) set("error"); }
         });
     }
-    private boolean creating, ownsGroup;
+    private boolean creating;
 
     private void set(String s) {
         String ip = s.equals("ok") ? p2pIp() : null;
@@ -147,15 +177,25 @@ public class RemoteService extends Service {
         return r;
     }
 
-    @Override public int onStartCommand(Intent i, int f, int id) { return START_NOT_STICKY; }
+    @Override public int onStartCommand(Intent i, int f, int id) {
+        if (i != null && END_ACTION.equals(i.getAction())) endJourney();
+        else if (ending) {
+            // Si el adulto vuelve a abrir la app durante el cierre, empieza otra sesión.
+            core.main.removeCallbacks(finish);
+            ending = false;
+            tick.run();
+        }
+        return START_NOT_STICKY;
+    }
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public void onDestroy() {
         instance = null;
         core.main.removeCallbacks(tick);
+        core.main.removeCallbacks(finish);
         unregisterReceiver(rx);
         http.stop();
-        if (ch != null && ownsGroup && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED) {
+        if (ch != null && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED) {
             WifiP2pManager.Channel channel = ch;
             p2p.requestGroupInfo(channel, g -> {
                 if (instance == null && g != null && g.isGroupOwner() && SSID.equals(g.getNetworkName())

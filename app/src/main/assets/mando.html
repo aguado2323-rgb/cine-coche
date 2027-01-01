@@ -25,6 +25,16 @@ header h1{font-size:22px;font-weight:700;flex:1}
 .pill.acc{background:var(--acc);color:var(--bg)}
 .dim{color:var(--dim)}.small{font-size:14px}
 #bad{background:#4a2320;border-radius:14px;padding:12px 16px;margin:8px 0}
+#bad button{display:block;color:#ffcfbf;font-weight:700;min-height:44px}
+#connection{display:flex;align-items:center;gap:8px;margin:0 0 12px;color:var(--dim);font-size:13px}
+#connection:before{content:"";width:8px;height:8px;border-radius:50%;background:#79d69c;flex:none}
+#connection.warn:before{background:var(--red)}
+#connection span{flex:1}
+#connection button{min-height:44px;color:var(--acc);font-weight:600}
+#bat.low{color:var(--red)}
+.br{display:flex;gap:12px;align-items:center;margin-top:8px}.br input{flex:1}.br label{font-size:13px;color:var(--dim);min-width:50px}
+.vol button{min-width:44px;min-height:44px;display:grid;place-items:center}.vol button svg{margin:0}
+#journeyInfo{color:var(--dim);font-size:13px;margin:12px 0 0}
 /* Ahora */
 #now{background:var(--card);border-radius:24px;padding:16px;margin-bottom:14px}
 #nowTop{display:flex;align-items:center}
@@ -83,10 +93,11 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
 <header><h1>VMCinema</h1>
  <button class="pill tabOnly" data-ui="connect">Conectar iPhone</button>
  <button class="pill tabOnly" data-ui="setup">Ajustes</button>
- <button class="pill tabOnly" data-ui="exit">Salir</button>
+ <button class="pill tabOnly" data-end>Finalizar viaje</button>
  <button class="pill tabOnly acc" data-ui="lock"><svg><use href="#lk"/></svg>Bloquear</button>
  <span class="dim small phone" id="bat"></span></header>
-<div id="bad" class="off">Sin conexión con la tablet. Comprueba en Ajustes &gt; Wi-Fi la red indicada por la tablet.</div>
+<div id="bad" class="off">Sin conexión con la tablet. Comprueba en Ajustes &gt; Wi-Fi la red indicada por la tablet.<button id="retry">Volver a conectar</button></div>
+<div id="connection"><span id="connText">Conectando…</span><button id="tripSettings">Viaje y tablet</button></div>
 <div class="phone">
  <button id="lock"><svg><use id="lockI" href="#lk"/></svg><span id="lockT">Bloquear tablet</span></button>
  <button id="returnVideo" class="off"><svg aria-hidden="true"><use href="#pl"/></svg>Volver a ver en la tablet</button>
@@ -101,8 +112,10 @@ h2{font-size:17px;margin:18px 0 10px;display:flex;align-items:center}h2 span{fle
     <button data-c="skip" data-ms="30000" aria-label="Adelante 30 segundos">+30</button>
     <button data-c="next" aria-label="Siguiente"><svg><use href="#nx"/></svg></button></div>
   </div>
-  <div class="vol"><svg><use href="#vo"/></svg><input type="range" id="vol" min="0" max="15" aria-label="Volumen"></div>
+  <div class="vol"><button id="mute" aria-label="Silenciar o recuperar volumen"><svg><use href="#vo"/></svg></button><input type="range" id="vol" min="0" max="15" aria-label="Volumen"></div>
+  <div class="br"><label for="brightness">Brillo</label><input type="range" id="brightness" min="5" max="100" value="60" aria-label="Brillo de la tablet"><button id="autoBrightness" class="pill">Auto</button></div>
   <div id="opts"><button class="pill" id="bTr">Idioma y subtítulos</button><button class="pill" id="bRe"></button></div>
+  <div id="journeyInfo"></div>
  </div>
 </div>
 <button class="pill tabOnly off" style="margin:0 0 12px" data-ui="video" id="back"><svg><use href="#pl"/></svg><span></span></button>
@@ -154,7 +167,7 @@ let tt;function toast(m){$('to').firstChild.textContent=m;$('to').classList.add(
 // La tablet reproduce de forma independiente. Al ocultar el mando solo se suspenden las
 // consultas automáticas, nunca se envían órdenes de pausa ni se desconecta su Wi-Fi.
 let pollTimer=null,pollAbort=null,pageAway=false;
-const canPoll=()=>!pageAway&&!document.hidden&&!pendingCommands;
+const canPoll=()=>!pageAway&&!document.hidden&&!pendingCommands&&!S.ending;
 function stopPolling(){
  if(pollTimer!==null){clearTimeout(pollTimer);pollTimer=null}
  if(pollAbort){const c=pollAbort;pollAbort=null;c.abort()}
@@ -178,7 +191,10 @@ async function poll(){
    pollAbort=null;
    if(canPoll()){
     $('bad').classList.toggle('off',fails<2);
-    pollTimer=setTimeout(()=>{pollTimer=null;startPolling()},1000);
+    $('connection').classList.toggle('warn',fails>0);
+    if(fails)$('connText').textContent='Buscando la tablet…';
+    const delay=fails?Math.min(5000,1000*fails):S.playing?1000:3000;
+    pollTimer=setTimeout(()=>{pollTimer=null;startPolling()},delay);
    }
   }
  }
@@ -200,19 +216,33 @@ async function apply(s,valid=()=>true,signal){
  if(errNo>=0&&s.errorNo!==errNo&&s.error&&!TAB)toast(s.error);errNo=s.errorNo;S=s;
  now();const k=[L.lib,L.progress,L.folderPath,s.id,s.queue,tab,openList,find,s.next,s.repeat,s.autoNext].join('|');if(k!==shot){shot=k;main()}}
 const th=(v,bar)=>{const p=v&&v.dur&&v.pos?v.pos/v.dur*100:0;return `<b>${v?esc(v.title[0].toUpperCase()):''}</b>`+(v&&v.thumb?`<img loading="lazy" alt="" src="/api/thumb?id=${v.id}&k=${K}">`:'')+(bar&&p?`<i style="width:${p}%"></i>`:'')};
-let thId;
+let thId,lastBatteryBand;
 function now(){
- const on=!!S.id;$('bat').textContent=S.battery>0?'Tablet '+S.battery+' %':'';
+ const on=!!S.id,b=Number(S.battery);
+ const batteryValid=Number.isFinite(b)&&b>=0&&b<=100;
+ $('bat').textContent=batteryValid?(S.charging?'Cargando · ':'Tablet ')+b+' %':'';
+ $('bat').classList.toggle('low',batteryValid&&!S.charging&&b<=20);
+ const band=!batteryValid||S.charging||b>20?0:b>10?20:b>5?10:5;
+ if(!TAB&&band&&band!==lastBatteryBand)toast('Batería de la tablet: '+b+' %');
+ lastBatteryBand=band;
+ $('tripSettings').textContent=S.ending?'Reconectar':'Viaje y tablet';
+ $('connText').textContent=S.ending?'Viaje finalizado':TAB&&S.wifiState!=='ok'?'Mando: '+({wifi_off:'Wi-Fi apagada',permission:'Falta permiso',busy:'Red ocupada',unsupported:'Wi-Fi Direct no disponible',error:'Reintentando'}[S.wifiState]||'Preparando red'):'Tablet conectada · viaje activo';
+ $('connection').classList.toggle('warn',!S.ending&&TAB&&S.wifiState!=='ok');
+ $('journeyInfo').textContent=S.stopAfterVideo?'Parará al terminar el vídeo · el mando seguirá activo':S.timerRemaining>0?'Pausa en '+ms(S.timerRemaining)+' · el mando seguirá activo':S.ending?'Abre VMCinema en la tablet para iniciar otro viaje':'La conexión sigue disponible entre vídeos.';
+ if(!drag.brightness)$('brightness').value=S.brightness>=5?S.brightness:60;
+ $('autoBrightness').classList.toggle('acc',S.brightness===-1);
+ $('mute').setAttribute('aria-label',S.vol===0?'Recuperar volumen':'Silenciar');
+ $('mute').classList.toggle('dim',S.vol===0);
  $('returnVideo').classList.toggle('off',TAB||!on||!S.canReturnToVideo);
  $('lock').classList.toggle('on',S.locked);$('lockT').textContent=S.locked?(S.pinned?'Bloqueada · toca para desbloquear':'Táctil bloqueado · sin fijar en Android'):'Bloquear tablet';$('lockI').setAttribute('href',S.locked?'#lk':'#ul');
  $('play').classList.toggle('off',!on);$('nTh').classList.toggle('off',!on);$('bTr').classList.toggle('off',!on);
  $('nT').textContent=on?S.title:'No hay nada puesto';
- const n=V[S.next];$('nS').textContent=!S.visible?'La app no está en la pantalla de la tablet':on?(n?'Después: '+n.title:''):'Elige una película aquí abajo';
+ const n=V[S.next];$('nS').textContent=S.preparing?'Iniciando vídeo en la tablet…':!S.visible?'La app no está en la pantalla de la tablet':on?(n?'Después: '+n.title:''):'Elige una película aquí abajo';
  const key=S.id+'|'+S.thumb;if(on&&key!==thId){thId=key;$('nTh').innerHTML=th(V[S.id]||{title:S.title,id:S.id,thumb:S.thumb})}
  $('ppI').setAttribute('href',S.playing?'#pa':'#pl');
  if(!drag.pos&&on){$('pos').value=S.dur?S.pos/S.dur*1000:0;$('t1').textContent=ms(S.pos)}
  $('t2').textContent=on?ms(S.dur):'';if(!drag.vol){$('vol').max=S.volMax;$('vol').value=S.vol}
- ['pos','vol'].forEach(fill);
+ ['pos','vol','brightness'].forEach(fill);
  $('bRe').textContent='Al terminar…';
  $('back').classList.toggle('off',!on);$('back').lastChild.textContent='Volver a '+(S.title||'');
  $('qn').textContent='Cola'+(S.queue.length?' ('+S.queue.length+')':'')}
@@ -270,6 +300,7 @@ function listMenu(p){sheet(p.name,[{t:'Añadir a la cola',f:()=>cmd('l_queue',{l
 $('sh').onclick=e=>{if(e.target===$('sh'))return shut();const b=e.target.closest('[data-a]');if(b){const f=acts[b.dataset.a];shut();f&&f()}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('#sh'))return;const d=b.dataset;
  if(b.id==='fo')return folders();
+ if('end'in d)return confirmEnd();
  if(d.ui)return cmd('ui',{v:d.ui});
  if(d.t){tab=d.t;openList=null;shot='';if(tab!=='lib')$('m').innerHTML='';main();return}
  if(d.v)return film(V[d.v]);
@@ -292,7 +323,27 @@ async function saveQueue(name){
  }catch(e){toast('Sin confirmación. Comprueba tus listas al reconectar')}
  finally{pendingCommands--;startPolling()}
 }
-$('returnVideo').onclick=()=>cmd('show_video',{id:S.id});
+function confirmEnd(){sheet('¿Finalizar el viaje?',[{p:'Se guardará la posición del vídeo, se apagará la red local y se cerrará el mando. Para volver a conectar, abre VMCinema en la tablet.'},{t:'Finalizar viaje',k:'red',f:()=>cmd('end_journey')},{t:'Seguir en el viaje',f:()=>{}}])}
+function journeySettings(){sheet('Viaje y tablet',[
+ {p:'La Wi-Fi sigue activa entre vídeos y cuando cierras Safari.'},
+ {t:S.keepRemote?'Mantener mando con pantalla apagada ✓':'Mantener mando con pantalla apagada',s:S.keepRemote?'Desactivar para ahorrar batería (podría retrasar la reconexión)':'Activar para facilitar el control con la pantalla apagada',f:()=>cmd('keep_remote',{v:S.keepRemote?'0':'1'})},
+ {t:'Temporizador de reproducción',s:S.stopAfterVideo?'Al terminar el vídeo':S.timerRemaining>0?'Pausa en '+ms(S.timerRemaining):'Desactivado',f:timerSettings},
+ {t:'Brillo automático del sistema',f:()=>cmd('brightness',{v:-1})},
+ {t:'Finalizar viaje',k:'red',f:confirmEnd}
+ ])}
+function timerSettings(){sheet('Temporizador',[
+ {p:'El temporizador solo afecta al vídeo. La red y el mando seguirán activos.'},
+ {t:'Desactivado',k:!S.stopAfterVideo&&!S.timerRemaining?'on':'',f:()=>cmd('timer',{minutes:0})},
+ ...[15,30,45,60,90,120].map(minutes=>({t:'Pausar en '+minutes+' min',f:()=>cmd('timer',{minutes})})),
+ ...(S.id?[{t:'Parar al terminar este vídeo',k:S.stopAfterVideo?'on':'',f:()=>cmd('finish_video')}]:[])
+ ])}
+ $('tripSettings').onclick=()=>{if(S.ending){S.ending=false;fails=0;startPolling()}else journeySettings()};
+ $('retry').onclick=()=>{stopPolling();fails=0;S.ending=false;startPolling()};
+ $('mute').onclick=()=>cmd('mute');
+ $('autoBrightness').onclick=()=>cmd('brightness',{v:-1});
+ $('brightness').oninput=e=>{drag.brightness=1;fill('brightness')};
+ $('brightness').onchange=async e=>{try{await cmd('brightness',{v:e.target.value})}finally{drag.brightness=0}};
+ $('returnVideo').onclick=()=>cmd('show_video',{id:S.id});
 $('lock').onclick=()=>cmd(S.locked?'unlock':'lock');$('pp').onclick=()=>cmd(S.playing?'pause':'resume');
 $('stop').onclick=()=>sheet('¿Quitar «'+S.title+'»?',[{t:'Quitar de la pantalla',k:'acc',f:()=>cmd('stop')},{t:'Cancelar',f:()=>{}}]);
 $('bTr').onclick=()=>{const a=(S.audio||[]).map(t=>({t:t.name,k:t.id===S.audioCur?'on':'',f:()=>cmd('audio',{t:t.id})})),s=(S.subs||[]).map(t=>({t:t.name,k:t.id===S.subsCur?'on':'',f:()=>cmd('subs',{t:t.id})}));

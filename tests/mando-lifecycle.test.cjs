@@ -103,3 +103,19 @@ test('user command completes even if hidden, without restarting automatic pollin
  assert.equal(h.stateReads().length,1);assert.equal(h.commands().length,1);
  h.setHidden(false);assert.equal(h.stateReads().length,2);
 });
+test('after a film ends, idle polling continues and a later film is reflected',async()=>{
+ const h=harness();await initialize(h);
+ await h.advance(1000);
+ await h.respond(h.stateReads().at(-1),{...state(),id:null,playing:false,visible:false});
+ await h.advance(3000);assert.equal(h.stateReads().length,3);
+ await h.respond(h.stateReads().at(-1),{...state(),id:'another'});
+ assert.equal(h.getState().id,'another');
+ assert.equal(h.commands().length,0);
+});
+test('explicit end stops automatic polling without affecting future manual reconnection',async()=>{
+ const h=harness();await initialize(h);
+ const c=h.command('end_journey');
+ await h.respond(h.commands().at(-1),{...state(),id:null,playing:false,ending:true});await c;
+ await h.advance(60000);assert.equal(h.stateReads().length,1);
+ assert.equal(h.getState().ending,true);
+});

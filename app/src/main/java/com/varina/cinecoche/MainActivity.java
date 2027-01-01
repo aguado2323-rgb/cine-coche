@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         super.onStart();
         startForegroundService(new Intent(this, RemoteService.class));
         core.attach(this, video);
+        applyBrightness();
         core.lib.rescan();
         h.post(tick);
         if (core.prefs.getString("pin", null) == null) openPanel("pin");
@@ -84,6 +85,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() {
         h.removeCallbacks(tick);
         core.detach();
+        if (RemoteService.instance != null) RemoteService.instance.updateWake();
         super.onStop();
     }
 
@@ -93,6 +95,12 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
+
+    void applyBrightness() {
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = core.brightness < 0 ? -1f : Math.max(0.05f, core.brightness / 100f);
+        getWindow().setAttributes(lp);
+    }
 
     private void immersive() {
         WindowInsetsController c = getWindow().getInsetsController();
@@ -135,7 +143,7 @@ public class MainActivity extends Activity {
         if (core.current != null) showControls(true);
     }
 
-    private void leave() {
+    void leave() {
         if (pinned()) try { stopLockTask(); } catch (Exception ignored) { }
         moveTaskToBack(true);
     }

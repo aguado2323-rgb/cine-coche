@@ -40,8 +40,13 @@ class HttpServer {
             InputStream in = new BufferedInputStream(sock.getInputStream());
             String[] req = line(in).split(" ");
             int len = 0;
-            for (String h; !(h = line(in)).isEmpty(); )
+            int headerBytes = 0;
+            for (String h; !(h = line(in)).isEmpty(); ) {
+                headerBytes += h.length();
+                if (headerBytes > 32768) throw new IOException("Cabeceras demasiado grandes");
                 if (h.toLowerCase(Locale.ROOT).startsWith("content-length:")) len = Integer.parseInt(h.substring(15).trim());
+            }
+            if (len < 0 || len > 65536) throw new IOException("Petición demasiado grande");
             for (int i = 0; i < Math.min(len, 65536); i++) if (in.read() < 0) break;
             OutputStream out = new BufferedOutputStream(sock.getOutputStream());
             if (req.length < 2) return;

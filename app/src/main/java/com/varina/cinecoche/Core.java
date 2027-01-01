@@ -12,6 +12,7 @@ import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import java.io.File;
 import java.security.SecureRandom;
@@ -48,6 +49,38 @@ class Core {
     boolean autoNext;
     String error = "";
     int errorNo;
+    int brightness; // -1: ajuste del sistema; 5–100: brillo de VMCinema
+    private int unmutedVolume = 1;
+    private long timerDeadline;
+    private boolean stopAfterVideo;
+    private final Runnable timer = () -> {
+        timerDeadline = 0;
+        if (current != null) toggle(false);
+        changed();
+    };
+
+    void cancelTimer() {
+        main.removeCallbacks(timer);
+        timerDeadline = 0;
+        stopAfterVideo = false;
+    }
+
+    private void setTimer(int minutes) {
+        cancelTimer();
+        if (minutes > 0) {
+            long delay = Math.min(240, minutes) * 60000L;
+            timerDeadline = SystemClock.elapsedRealtime() + delay;
+            main.postDelayed(timer, delay);
+        }
+    }
+
+    /** Handler usa uptime: comprobar también el reloj real al volver del reposo. */
+    void checkTimer() {
+        if (timerDeadline > 0 && timerDeadline <= SystemClock.elapsedRealtime()) {
+            main.removeCallbacks(timer);
+            timer.run();
+        }
+    }
 
     private boolean attached, opened, pauseOnVout;
     private long lastPos, lastDur, lastSaved;
@@ -77,6 +110,7 @@ class Core {
         token = t;
         repeat = prefs.getString("repeat", "off");
         autoNext = prefs.getBoolean("autoNext", true);
+        brightness = prefs.getInt("brightness", -1);
         loadLists();
         vlc = new LibVLC(c, new ArrayList<>(Arrays.asList("--audio-time-stretch", "--audio-language=spa,es")));
         mp = new MediaPlayer(vlc);
@@ -294,6 +328,11 @@ class Core {
         progressVersion++;
         prefs.edit().remove("pos_" + current.id).apply();
         lastPos = 0;
+        if (stopAfterVideo) {
+            cancelTimer();
+            stop();
+            return;
+        }
         if (repeat.equals("one")) { play(current, 0); return; }
         next(true);
     }
@@ -387,6 +426,7 @@ class Core {
 
     void attach(MainActivity a, VLCVideoLayout view) {
         activity = a;
+        checkTimer();
         mp.attachViews(view, null, true, false);
         attached = true;
         if (current != null) open();
@@ -395,6 +435,7 @@ class Core {
 
     void detach() {
         savePos();
+        if (JourneyPolicy.shouldPauseWhenDetached(locked)) wantPlay = false;
         opened = false;
         mp.stop();
         mp.detachViews();
@@ -446,6 +487,9 @@ class Core {
 
     void command(Map<String, String> q) {
         String c = q.getOrDefault("c", ""), id = q.getOrDefault("id", "");
+        RemoteService service = RemoteService.instance;
+        if (service != null && service.isEnding()) { fail("El viaje está finalizando"); return; }
+        checkTimer();
         Library.Video v = lib.byId.get(id);
         Playlist p = list(q.getOrDefault("list", ""));
         int at = i(q.get("at"), -1), to = i(q.get("to"), -1);
@@ -454,12 +498,38 @@ class Core {
             case "show_video":
                 if (activity != null && current != null && current.id.equals(id)) activity.returnToVideo();
                 break;
+            case "end_journey":
+                if (service != null) service.endJourney();
+                else fail("El mando no está activo");
+                break;
+            case "keep_remote":
+                prefs.edit().putBoolean("keepRemoteWhenScreenOff", "1".equals(q.get("v"))).apply();
+                if (service != null) service.updateWake();
+                break;
+            case "brightness":
+                int b = i(q.get("v"), -1);
+                brightness = b < 0 ? -1 : Math.max(5, Math.min(100, b));
+                prefs.edit().putInt("brightness", brightness).apply();
+                if (activity != null) activity.applyBrightness();
+                break;
+            case "mute":
+                int volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                if (volume > 0) unmutedVolume = volume;
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume == 0 ?
+                    Math.min(unmutedVolume, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) : 0, 0);
+                break;
+            case "timer":
+                setTimer(i(q.get("minutes"), 0));
+                break;
+            case "finish_video":
+                if (current == null) { fail("Primero elige un vídeo"); break; }
+                cancelTimer(); stopAfterVideo = true; break;
             case "resume": toggle(true); break;
             case "pause": toggle(false); break;
             case "seek": seek(l(q.get("ms"), pos())); break;
             case "skip": seek(pos() + l(q.get("ms"), 0)); break;
             case "next": next(false); break;
-            case "stop": played.clear(); stop(); break;
+            case "stop": played.clear(); cancelTimer(); stop(); break;
             case "lock": if (activity != null) activity.lockHere(); else fail("Abre VMCinema en la tablet"); break;
             case "unlock": if (activity != null) activity.unlockHere(); else setLocked(false); break;
             case "volume":
@@ -546,7 +616,18 @@ class Core {
     // ---- JSON ----------------------------------------------------------------------------------
 
     JSONObject stateJson() throws JSONException {
+        checkTimer();
         JSONObject o = new JSONObject();
+        RemoteService service = RemoteService.instance;
+        BatteryManager bm = ctx.getSystemService(BatteryManager.class);
+        o.put("ending", service != null && service.isEnding())
+            .put("wifiState", RemoteService.wifiState)
+            .put("charging", bm.isCharging())
+            .put("screenOn", screenOn())
+            .put("keepRemote", prefs.getBoolean("keepRemoteWhenScreenOff", true))
+            .put("brightness", brightness)
+            .put("timerRemaining", JourneyPolicy.remaining(timerDeadline, SystemClock.elapsedRealtime()))
+            .put("stopAfterVideo", stopAfterVideo);
         o.put("queueVersion", queueVersion).put("progress", progressVersion)
             .put("pinned", activity != null && activity.pinned());
         o.put("lib", lib.version).put("locked", locked).put("visible", activity != null)
@@ -555,12 +636,12 @@ class Core {
             .put("volMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
             .put("repeat", repeat).put("autoNext", autoNext).put("error", error).put("errorNo", errorNo)
             .put("queue", new JSONArray(queue))
-            .put("battery", ctx.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
+            .put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY));
         Library.Video n = peekNext();
         o.put("next", n == null ? JSONObject.NULL : n.id);
         if (current != null) {
             o.put("id", current.id).put("title", current.title).put("thumb", current.thumb)
-                .put("playing", wantPlay).put("pos", pos()).put("dur", dur());
+                .put("playing", wantPlay).put("preparing", wantPlay && !attached).put("pos", pos()).put("dur", dur());
             if (opened) {
                 o.put("audio", tracks(mp.getAudioTracks())).put("audioCur", mp.getAudioTrack());
                 o.put("subs", tracks(mp.getSpuTracks())).put("subsCur", mp.getSpuTrack());

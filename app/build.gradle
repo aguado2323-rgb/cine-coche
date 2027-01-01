@@ -8,8 +8,8 @@ android {
         applicationId "com.varina.cinecoche"
         minSdk 30
         targetSdk 34
-        versionCode 3
-        versionName "1.2"
+        versionCode 4
+        versionName "1.3"
     }
     def pass = providers.gradleProperty("VM_STORE_PASSWORD").orElse(providers.environmentVariable("VM_STORE_PASSWORD")).orNull
     def keyPass = providers.gradleProperty("VM_KEY_PASSWORD").orElse(providers.environmentVariable("VM_KEY_PASSWORD")).getOrElse(pass ?: "")
