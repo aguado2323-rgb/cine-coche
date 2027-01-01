@@ -393,6 +393,7 @@ public class MainActivity extends Activity {
     private View setupPanel() {
         LinearLayout l = col();
         l.addView(text("Preparar la tablet", 26, FG));
+        l.addView(step("VMCinema " + BuildConfig.VERSION_NAME, "Buscar una versión estable con internet.", "Actualizar", () -> Updates.check(this)));
         TextView t = text("Solo hace falta una vez.", 16, DIM);
         t.setPadding(0, dp(4), 0, dp(12));
         l.addView(t);
