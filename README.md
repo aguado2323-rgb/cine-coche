@@ -33,3 +33,11 @@ Esa clave no se sube al repositorio.
 6. Para desbloquear: desde el iPhone, o en la tablet manteniendo 2 segundos el candado de arriba a la derecha y escribiendo el PIN.
 
 La wifi de la tablet tiene que estar encendida, aunque no haya ninguna red cerca.
+
+## Consumo del mando en el iPhone
+
+El mando solo consulta el estado de la tablet cuando la página está visible. Al salir a otra app, cerrar el mando o bloquear el iPhone, se cancelan las consultas automáticas; al volver, se actualiza el estado. La película se reproduce directamente en la tablet y no depende del navegador del iPhone.
+
+La red `DIRECT-tv-VMCinema` puede seguir apareciendo conectada en iOS: la asociación Wi-Fi la administra el sistema operativo, no la página. No se desconecta la red de la tablet al ocultar el mando.
+
+Pruebas del ciclo de vida del mando: `node --test tests/mando-lifecycle.test.cjs`.
