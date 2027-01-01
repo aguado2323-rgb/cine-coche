@@ -29,9 +29,12 @@ jobs:
             trap 'rm -f firma/cinecoche.jks' EXIT
             printf '%s' "$VM_KEYSTORE_BASE64" | base64 -d > firma/cinecoche.jks
             export VM_KEY_PASSWORD="${VM_KEY_PASSWORD:-$VM_STORE_PASSWORD}"
+            keytool -exportcert -alias cine -keystore firma/cinecoche.jks -storepass:env VM_STORE_PASSWORD | sha256sum | grep -q '^9681dc688ccb5c667e82461e0c17b7a9e3edbf045716146308a28ad7355ff49b '
             bash gradlew :app:assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk VMCinema-1.5.apk
-          elif [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            version=$(awk -F'"' '/^[ ]*versionName /{print $2}' app/build.gradle)
+            [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+            cp app/build/outputs/apk/release/app-release.apk "VMCinema-$version.apk"
+          elif [[ "$GITHUB_REF" == "refs/heads/main" && "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             echo "::error::Falta configurar VM_KEYSTORE_BASE64 o VM_STORE_PASSWORD para firmar VMCinema."
             exit 1
           else
@@ -50,7 +53,7 @@ jobs:
             SHA256SUMS
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publicar 1.5]'))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[publicar '))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,5 +66,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c SHA256SUMS
-          test -f VMCinema-1.5.apk
-          gh release create v1.5 VMCinema-1.5.apk SHA256SUMS --target "$GITHUB_SHA" --latest --title "VMCinema 1.5" --notes "Android ARM64. Mando disponible entre vídeos, envío desde iPhone, favoritos, selección por duración, temporizador, brillo y límite de volumen."
+          apk=$(ls VMCinema-*.apk)
+          version=${apk#VMCinema-}
+          version=${version%.apk}
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]]
+          gh release create "v$version" "$apk" SHA256SUMS --target "$GITHUB_SHA" --latest --title "VMCinema $version" --generate-notes
