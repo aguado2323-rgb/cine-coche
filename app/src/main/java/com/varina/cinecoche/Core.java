@@ -497,17 +497,17 @@ class Core {
         changed();
     }
 
-    void detach() {
+    void detach(boolean closing) {
         savePos();
         if (JourneyPolicy.shouldPauseWhenDetached(locked)) wantPlay = false;
         opened = false;
-        mp.stop();
+        if (!closing) mp.stop();
         mp.detachViews();
         abandonFocus();
         saveSession();
         attached = false;
         activity = null;
-        if (locked) guard(0);
+        if (locked && !closing) guard(0);
     }
 
     /** Si estando bloqueada alguien consigue salir de la app, vuelve a ponerla delante. */
@@ -552,7 +552,7 @@ class Core {
     void command(Map<String, String> q) {
         String c = q.getOrDefault("c", ""), id = q.getOrDefault("id", "");
         RemoteService service = RemoteService.instance;
-        if (service != null && service.isEnding()) { fail("El viaje está finalizando"); return; }
+        if (service == null || service.isEnding() || activity == null) { fail("El viaje está finalizando"); return; }
         checkTimer();
         Library.Video v = lib.byId.get(id);
         Playlist p = list(q.getOrDefault("list", ""));

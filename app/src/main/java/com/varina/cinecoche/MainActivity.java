@@ -85,8 +85,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() {
         h.removeCallbacks(tick);
-        core.detach();
-        if (RemoteService.instance != null) RemoteService.instance.updateWake();
+        boolean closing = !isChangingConfigurations() && core.activity == this;
+        if (closing) {
+            core.cancelTimer();
+            core.stop();
+            RemoteService service = RemoteService.instance;
+            if (service != null) service.closeFromTablet();
+            else stopService(new Intent(this, RemoteService.class));
+        }
+        if (core.activity == this) core.detach(closing);
         super.onStop();
     }
 
@@ -184,7 +191,7 @@ public class MainActivity extends Activity {
         h.postDelayed(this::loadWeb, 400);
     }
 
-    private void loadWeb() { if (!isDestroyed()) web.loadUrl("http://127.0.0.1:" + HttpServer.PORT + "/?tablet=1&k=" + core.token); }
+    private void loadWeb() { if (!isDestroyed() && core.activity == this) web.loadUrl("http://127.0.0.1:" + HttpServer.PORT + "/?tablet=1&k=" + core.token); }
 
     // ---- Controles del vídeo ----------------------------------------------------------------------
 

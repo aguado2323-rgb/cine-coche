@@ -46,6 +46,23 @@ public class RemoteService extends Service {
         core.main.postDelayed(finish, 1500);
     }
 
+    void closeFromTablet() {
+        if (ending) return; // Finalizar viaje ya programó el cierre tras responder al mando.
+        ending = true;
+        core.main.removeCallbacks(tick);
+        updateWake();
+        stopSelf();
+    }
+
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        if (!ending && (core.activity == null || core.activity.isFinishing())) {
+            core.cancelTimer();
+            core.stop();
+            closeFromTablet();
+        }
+        super.onTaskRemoved(rootIntent);
+    }
+
     void updateWake() {
         if (wake == null) return;
         boolean keep = JourneyPolicy.keepCpuAwake(ending, core.screenOn(),
@@ -84,8 +101,6 @@ public class RemoteService extends Service {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) {
                 updateWake();
-                // Botón de encendido con la pantalla bloqueada y una película puesta: se vuelve a encender.
-                if (!ending && core.locked && core.current != null && core.wantPlay) core.main.postDelayed(() -> { if (!ending && core.locked && core.wantPlay) core.bringToFront(); }, 300);
             } else if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) updateWake();
             else if (WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION.equals(i.getAction())
                 || WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(i.getAction())) checkWifi();
@@ -231,6 +246,7 @@ public class RemoteService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public void onDestroy() {
+        ending = true;
         instance = null;
         core.main.removeCallbacks(tick);
         core.main.removeCallbacks(finish);
@@ -238,16 +254,59 @@ public class RemoteService extends Service {
         http.stop();
         if (ch != null && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED) {
             WifiP2pManager.Channel channel = ch;
-            p2p.requestGroupInfo(channel, g -> {
-                if (instance == null && g != null && g.isGroupOwner() && ssid(core).equals(g.getNetworkName())
-                        && checkSelfPermission(wifiPermission()) == PackageManager.PERMISSION_GRANTED)
-                    p2p.removeGroup(channel, null);
-                channel.close();
-            });
+            new Shutdown(channel).check(0);
         } else if (ch != null) ch.close();
         if (wake.isHeld()) wake.release();
         super.onDestroy();
         wifiState = "starting";
         ownIp = null;
+    }
+
+    // Mantener el canal hasta que Android confirme la retirada del grupo.
+    private final class Shutdown {
+        final WifiP2pManager.Channel channel;
+        final Runnable timeout = this::close;
+        boolean closed;
+        Shutdown(WifiP2pManager.Channel channel) {
+            this.channel = channel;
+            core.main.postDelayed(timeout, 4000);
+        }
+        void close() {
+            if (closed) return;
+            closed = true;
+            core.main.removeCallbacks(timeout);
+            channel.close();
+        }
+        void retry(int attempt) {
+            if (attempt >= 5) close();
+            else core.main.postDelayed(() -> check(attempt + 1), 350);
+        }
+        @SuppressWarnings("MissingPermission")
+        void check(int attempt) {
+            if (closed) return;
+            if (instance != null || checkSelfPermission(wifiPermission()) != PackageManager.PERMISSION_GRANTED) {
+                close();
+                return;
+            }
+            p2p.requestGroupInfo(channel, group -> {
+                if (closed) return;
+                if (instance != null) { close(); return; }
+                if (group == null) {
+                    if (creating || attempt < 2) retry(attempt);
+                    else close();
+                    return;
+                }
+                String name = group.getNetworkName();
+                if (!group.isGroupOwner() || name == null ||
+                        !(name.equals(ssid(core)) || name.equals(core.prefs.getString("previousNetwork", null)))) {
+                    close();
+                    return;
+                }
+                p2p.removeGroup(channel, new WifiP2pManager.ActionListener() {
+                    public void onSuccess() { close(); }
+                    public void onFailure(int reason) { retry(attempt); }
+                });
+            });
+        }
     }
 }
